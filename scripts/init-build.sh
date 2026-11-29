@@ -38,29 +38,29 @@ BBLAYERS ?= " \
   "
 EOF_BBL
 
-if ! grep -q "zynqmp-zcu106-hsm-multidomain" "${BUILD_DIR}/conf/local.conf"; then
-    cat << 'EOF_LOCAL' >> "${BUILD_DIR}/conf/local.conf"
-
-# Persistent download and shared-state caches
-DL_DIR = "${TOPDIR}/../downloads"
-SSTATE_DIR = "${TOPDIR}/../sstate-cache"
-
-# Resource tuning
-BB_NUMBER_THREADS ?= "6"
-PARALLEL_MAKE ?= "-j 6"
-
-# Required Xilinx license and layer sanity checks
-LICENSE_FLAGS_ACCEPTED += "xilinx"
-SKIP_META_VIRT_SANITY_CHECK = "1"
-SKIP_META_SECURITY_SANITY_CHECK = "1"
-SKIP_META_TPM_SANITY_CHECK = "1"
-
-# --- ZCU106 PQC HSM Multidomain (A53 Linux + R5F0 FreeRTOS OpenAMP + QEMU) ---
+cat << 'EOF_AUTO' > "${BUILD_DIR}/conf/auto.conf"
+# Managed by scripts/init-build.sh (safe to regenerate).
 MACHINE = "zynqmp-zcu106-hsm-multidomain"
 DISTRO = "poky"
 DISTRO_FEATURES:append = " openamp"
 ENABLE_OPENAMP_DTSI = "2"
 PREFERRED_PROVIDER_openamp-fw-echo-testd = "openamp-fw-echo-testd-freertos"
+
+# Persistent download and shared-state caches
+DL_DIR ?= "${TOPDIR}/../downloads"
+SSTATE_DIR ?= "${TOPDIR}/../sstate-cache"
+
+# Resource tuning and incremental build optimizations
+BB_NUMBER_THREADS ?= "${@oe.utils.cpu_count(at_most=16)}"
+PARALLEL_MAKE ?= "-j ${@oe.utils.cpu_count(at_most=16)}"
+BB_HASHSERVE ?= "auto"
+BB_SIGNATURE_HANDLER ?= "OEEquivHash"
+INHERIT += "rm_work"
+RM_WORK_EXCLUDE += "zcu106-hsm-image zcu106-hsm-image-dev open-amp-xlnx-echo-freertos qemu-helper-native"
+
+# Required Xilinx license and layer sanity checks
+LICENSE_FLAGS_ACCEPTED += "xilinx"
+SKIP_META_VIRT_SANITY_CHECK = "1"
 
 # Enable AMD multi-arch QEMU boot (MicroBlaze PMU + AArch64 APU + Cortex-R5 RPU)
 XILINX_QEMUBOOT = "1"
@@ -68,11 +68,6 @@ QB_SLIRP_OPT:forcevariable = "-netdev user,id=net0,hostfwd=tcp:0.0.0.0:2222-:22,
 PACKAGECONFIG:remove:pn-qemu-xilinx-system-native = "virglrenderer epoxy"
 PACKAGECONFIG:remove:pn-qemu-xilinx-native = "virglrenderer epoxy sdl"
 PACKAGECONFIG:remove:pn-qemu-system-native = "virglrenderer epoxy sdl"
+EOF_AUTO
 
-# Prototyping & debugging tools
-EXTRA_IMAGE_FEATURES += "allow-empty-password empty-root-password allow-root-login ssh-server-openssh tools-debug"
-IMAGE_INSTALL:append = " gdbserver tcf-agent"
-EOF_LOCAL
-fi
-
-echo "Build environment initialized in ${BUILD_DIR} for MACHINE=zynqmp-zcu106-hsm-multidomain."
+echo "Build environment initialized in ${BUILD_DIR} (auto.conf + bblayers.conf)."

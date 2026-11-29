@@ -9,6 +9,6 @@ set +u
 source "${PROJECT_DIR}/layers/poky/oe-init-build-env" "${BUILD_DIR}" > /dev/null
 set -u
 
-TARGET="${1:-zcu106-hsm-image}"
+TARGET="${1:-zcu106-hsm-image-dev}"
 echo "Building '${TARGET}' + standalone R5F0 FreeRTOS hello-world..."
 exec bitbake "${TARGET}" mc:zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos:freertos-hello-world

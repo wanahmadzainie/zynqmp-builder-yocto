@@ -10,12 +10,14 @@ source "${PROJECT_DIR}/layers/poky/oe-init-build-env" "${BUILD_DIR}" > /dev/null
 set -euo pipefail
 
 # Ensure parted/mtools from qemu-helper-native sysroot are in PATH if needed
-QEMU_HELPER_SYSROOT="${BUILD_DIR}/tmp/work/x86_64-linux/qemu-helper-native/1.0/recipe-sysroot-native"
-if [ -d "${QEMU_HELPER_SYSROOT}" ]; then
-    export PATH="${PATH}:${QEMU_HELPER_SYSROOT}/usr/sbin:${QEMU_HELPER_SYSROOT}/usr/bin"
-fi
+for sysroot in "${BUILD_DIR}"/tmp/work/x86_64-linux/qemu-helper-native/*/recipe-sysroot-native; do
+    if [ -d "${sysroot}" ]; then
+        export PATH="${PATH}:${sysroot}/usr/sbin:${sysroot}/usr/bin"
+        break
+    fi
+done
 
-IMAGE="${1:-zcu106-hsm-image}"
+IMAGE="${1:-zcu106-hsm-image-dev}"
 echo "Starting Zynq UltraScale+ MPSoC ZCU106 Multi-Arch QEMU (${IMAGE})..."
 echo "  - Cortex-A53 APU : Linux (serial console on stdio)"
 echo "  - Cortex-R5F0 RPU: FreeRTOS OpenAMP firmware (/lib/firmware/image_echo_test)"
