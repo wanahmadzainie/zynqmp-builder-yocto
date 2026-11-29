@@ -1,0 +1,21 @@
+services:
+  yocto-zcu106:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zynqmp-zcu106-yocto:rel-v2026.1
+    container_name: zynqmp-zcu106-yocto
+    stdin_open: true
+    tty: true
+    working_dir: /workdir
+    environment:
+      - HOST_UID=${HOST_UID:-1000}
+      - HOST_GID=${HOST_GID:-1000}
+    security_opt:
+      - apparmor:unconfined
+    volumes:
+      - ./:/workdir
+    ports:
+      - "${QEMU_SSH_PORT:-22222}:2222"   # SSH to ZCU106 Linux (A53) inside QEMU
+      - "${QEMU_GDB_PORT:-22345}:2345"   # GDB server / QEMU gdbstub
+      - "${QEMU_TCF_PORT:-21534}:1534"   # TCF agent

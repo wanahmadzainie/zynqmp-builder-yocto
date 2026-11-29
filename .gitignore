@@ -1,0 +1,18 @@
+# Yocto build outputs and caches
+/build/
+/downloads/
+/sstate-cache/
+/hw-description/
+
+# Ignore cloned upstream layers, keep custom HSM layer tracked
+/layers/*
+!/layers/meta-zcu106-hsm/
+
+# Editor / Python / temporary artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.swp
+*.swo
+*~
+.DS_Store

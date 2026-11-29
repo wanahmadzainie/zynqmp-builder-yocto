@@ -1,0 +1,14 @@
+inherit:
+    ${BSPLAYERDIR_amd-adaptive-socs-bsp}/conf/machineyaml/zynqmp-zcu106-sdt-full.yaml
+
+args:
+    - --machine-name zynqmp-zcu106-hsm-multidomain
+    - --domain-file ${LAYER_PATH_xilinx-standalone-sdt}/conf/domainyaml/zynqmp-multidomain-base.yaml \
+                    ${LAYER_PATH_zcu106-hsm}/conf/domainyaml/zcu106-openamp-overlay.yaml \
+                    ${BSPLAYERDIR_amd-adaptive-socs-bsp}/conf/domainyaml/zcu106-linux-overlay.yaml
+
+machine:
+    description: >-
+        PQC HSM prototyping multidomain machine for AMD Zynq UltraScale+ MPSoC
+        ZCU106: Cortex-A53 Linux + Cortex-R5F0 FreeRTOS (OpenAMP RPMsg) +
+        Cortex-A53 FSBL + MicroBlaze PMU built from System Device Tree.
