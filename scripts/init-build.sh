@@ -45,6 +45,7 @@ DISTRO = "poky"
 DISTRO_FEATURES:append = " openamp"
 ENABLE_OPENAMP_DTSI = "2"
 PREFERRED_PROVIDER_openamp-fw-echo-testd = "openamp-fw-echo-testd-freertos"
+EXTRA_IMAGE_FEATURES = ""
 
 # Persistent download and shared-state caches
 DL_DIR ?= "${TOPDIR}/../downloads"
