@@ -5749,9 +5749,9 @@
                 refhdmi = "/refhdmi";
                 dpcon_in = "/dpcon/port/endpoint";
                 rproc0 = "/reserved-memory/rproc0@9800000";
-                vdev0vring0 = "/reserved-memory/vdev0vring0@9860000";
-                vdev0vring1 = "/reserved-memory/vdev0vring1@9864000";
-                vdev0buffer = "/reserved-memory/vdev0buffer@9868000";
+                vdev0vring0 = "/reserved-memory/vdev0vring0@a800000";
+                vdev0vring1 = "/reserved-memory/vdev0vring1@a804000";
+                vdev0buffer = "/reserved-memory/vdev0buffer@a808000";
                 cma_reserved_4e200000 = "/reserved-memory/cma_reserved@4e200000";
         };
 
@@ -5794,7 +5794,7 @@
                 R5_0_FREERTOS {
                         phandle = <0x148>;
                         compatible = "openamp,domain-v1";
-                        sram = <0x0 0x9800000 0x0 0x6000 0x0 0xbeef 0x0 0x10000>;
+                        sram = <0x0 0x9800000 0x0 0x1000000 0x0 0xbeef 0x0 0x10000>;
                         reserved-memory = <0x143 0x144 0x145 0x146>;
                         cpus = <&cpus_r5_0 0x1 0x80000000>;
                         os,type = "freertos";
@@ -5818,15 +5818,6 @@
                                 };
                         };
                 };
-
-                R5_1_BAREMETAL {
-                        compatible = "openamp,domain-v1";
-                        cpus = <&cpus_r5_1 0x2 0x80000003>;
-                        os,type = "baremetal";
-                        rpu_pd_val = <0x7e 0x8>;
-                        cpu_config_str = "split";
-                        core_num = "1";
-                };
         };
 
         reserved-memory {
@@ -5838,28 +5829,28 @@
                         phandle = <0x146>;
                         label = "rproc0";
                         no-map;
-                        reg = <0x0 0x9800000 0x0 0x60000>;
+                        reg = <0x0 0x9800000 0x0 0x1000000>;
                 };
 
-                vdev0vring0: vdev0vring0@9860000 {
+                vdev0vring0: vdev0vring0@a800000 {
                         phandle = <0x145>;
                         label = "vdev0vring0";
                         no-map;
-                        reg = <0x0 0x9860000 0x0 0x4000>;
+                        reg = <0x0 0xa800000 0x0 0x4000>;
                 };
 
-                vdev0vring1: vdev0vring1@9864000 {
+                vdev0vring1: vdev0vring1@a804000 {
                         phandle = <0x144>;
                         label = "vdev0vring1";
                         no-map;
-                        reg = <0x0 0x9864000 0x0 0x4000>;
+                        reg = <0x0 0xa804000 0x0 0x4000>;
                 };
 
-                vdev0buffer: vdev0buffer@9868000 {
+                vdev0buffer: vdev0buffer@a808000 {
                         phandle = <0x143>;
                         label = "vdev0buffer";
                         no-map;
-                        reg = <0x0 0x9868000 0x0 0x100000>;
+                        reg = <0x0 0xa808000 0x0 0x100000>;
                 };
 
                 cma_reserved_4e200000: cma_reserved@4e200000 {

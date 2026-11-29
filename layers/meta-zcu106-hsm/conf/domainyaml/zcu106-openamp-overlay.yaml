@@ -5,21 +5,21 @@ reserved-memory:
   rproc0@9800000:
     label: rproc0
     start: 0x9800000
-    size: 0x60000
+    size: 0x1000000
     no-map: 1
-  vdev0vring0@9860000:
+  vdev0vring0@a800000:
     label: vdev0vring0
-    start: 0x9860000
+    start: 0xa800000
     size: 0x4000
     no-map: 1
-  vdev0vring1@9864000:
+  vdev0vring1@a804000:
     label: vdev0vring1
-    start: 0x9864000
+    start: 0xa804000
     size: 0x4000
     no-map: 1
-  vdev0buffer@9868000:
+  vdev0buffer@a808000:
     label: vdev0buffer
-    start: 0x9868000
+    start: 0xa808000
     size: 0x100000
     no-map: 1
 
@@ -27,9 +27,9 @@ domains:
   APU_Linux:
     compatible: openamp,domain-v1
     reserved-memory:
-      - vdev0buffer@9868000
-      - vdev0vring1@9864000
-      - vdev0vring0@9860000
+      - vdev0buffer@a808000
+      - vdev0vring1@a804000
+      - vdev0vring0@a800000
       - rproc0@9800000
 
     domain-to-domain:
@@ -44,7 +44,7 @@ domains:
         compatible: openamp,rpmsg-v1
         relation0:
           remote: R5_0_FREERTOS
-          carveouts: [ vdev0vring0@9860000, vdev0vring1@9864000, vdev0buffer@9868000 ]
+          carveouts: [ vdev0vring0@a800000, vdev0vring1@a804000, vdev0buffer@a808000 ]
           mbox: ipi_0_to_ipi_1
           timer: [ ttc0, ttc1 ]
 
@@ -53,13 +53,13 @@ domains:
     sram:
       - dev: rproc0@9800000
         start: 0x9800000
-        size: 0x6000
+        size: 0x1000000
       - dev: psu_r5_0_atcm_global@ffe00000
         size: 64K
     reserved-memory:
-      - vdev0buffer@9868000
-      - vdev0vring1@9864000
-      - vdev0vring0@9860000
+      - vdev0buffer@a808000
+      - vdev0vring1@a804000
+      - vdev0vring0@a800000
       - rproc0@9800000
     domain-to-domain:
       compatible: openamp,domain-to-domain-v1
@@ -68,5 +68,5 @@ domains:
         relation0:
           host: APU_Linux
           mbox: ipi_1_to_ipi_0
-          carveouts: [ vdev0vring0@9860000, vdev0vring1@9864000, vdev0buffer@9868000 ]
+          carveouts: [ vdev0vring0@a800000, vdev0vring1@a804000, vdev0buffer@a808000 ]
           timer: ttc3

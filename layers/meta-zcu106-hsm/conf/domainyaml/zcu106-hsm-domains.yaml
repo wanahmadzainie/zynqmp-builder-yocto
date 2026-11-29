@@ -1,0 +1,21 @@
+domains:
+  APU_Linux:
+    compatible: openamp,domain-v1
+    cpus:
+      - cluster: cpus_a53
+        cpumask: 0xf
+        mode:
+          secure: true
+          el: 0x3
+    os,type: linux
+
+  R5_0_FREERTOS:
+    compatible: openamp,domain-v1
+    cpus:
+      - cluster: cpus_r5_0
+        cpumask: 0x1
+        mode:
+          secure: true
+        # cluster_cpu is required for RPU domains so Lopper generates remoteproc nodes.
+        cluster_cpu: psu_cortexr5_0
+    os,type: freertos
