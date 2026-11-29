@@ -3,4 +3,5 @@ downloads
 sstate-cache
 layers
 hw-description
+sdk
 .git

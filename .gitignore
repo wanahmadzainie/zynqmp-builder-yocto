@@ -3,6 +3,7 @@
 /downloads/
 /sstate-cache/
 /hw-description/
+/sdk/
 
 # Ignore cloned upstream layers, keep custom HSM layer tracked
 /layers/*
