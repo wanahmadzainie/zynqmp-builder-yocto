@@ -1,8 +1,7 @@
 SUMMARY = "ZCU106 PQC HSM development image for QEMU prototyping"
-DESCRIPTION = "Extends zcu106-hsm-image with OpenSSH/SFTP, passwordless root login for QEMU, debugging tools, and r5-freertos-demo."
-LICENSE = "MIT"
+DESCRIPTION = "Extends the ZCU106 HSM base packages with OpenSSH/SFTP, passwordless root login for QEMU, debugging tools, and r5-freertos-demo."
 
-require recipes-core/images/zcu106-hsm-image.bb
+require recipes-core/images/zcu106-hsm-image-common.inc
 
 IMAGE_FEATURES += " \
     allow-empty-password \
