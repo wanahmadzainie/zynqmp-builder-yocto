@@ -23,6 +23,12 @@ docker exec -it -u yocto zynqmp-zcu106-yocto bash -lc '
 '
 ```
 
+To build both Linux and R5F0 FreeRTOS application SDK installers as well:
+
+```bash
+docker exec -it -u yocto zynqmp-zcu106-yocto /workdir/scripts/build-sdks.sh
+```
+
 For full manual step-by-step details (including `gen-machineconf` SDT generation), see the sections below.
 
 ---
@@ -34,9 +40,10 @@ zynqmp-builder-yocto/
 ├── Dockerfile                  # Ubuntu 24.04 headless Yocto Scarthgap + SDT/QEMU container
 ├── docker-compose.yml          # Container definition, volume mount, configurable host ports
 ├── entrypoint.sh               # Adapts container 'yocto' UID/GID when HOST_UID/GID != 1000
-├── .dockerignore               # Excludes build/caches/layers from Docker build context
+├── .dockerignore               # Excludes build/caches/layers/sdk from Docker build context
 ├── downloads/                  # Shared BitBake DL_DIR
 ├── sstate-cache/               # Shared BitBake SSTATE_DIR
+├── sdk/                        # Optional local SDK install target (gitignored)
 ├── layers/
 │   ├── poky/                   # rel-v2026.1 (Scarthgap)
 │   ├── meta-openembedded/      # rel-v2026.1
@@ -45,12 +52,13 @@ zynqmp-builder-yocto/
 │   ├── meta-openamp/           # rel-v2026.1
 │   ├── meta-xilinx/            # rel-v2026.1 (--recurse-submodules -> gen-machine-conf)
 │   ├── meta-amd-adaptive-socs/ # rel-v2026.1
-│   └── meta-zcu106-hsm/        # Custom BSP/image layer generated with gen-machineconf
+│   └── meta-zcu106-hsm/        # Custom BSP, images, and R5 FreeRTOS SDK layer
 ├── build/                      # BitBake build directory (conf/, tmp*/, output/, hw-description/)
 └── scripts/
     ├── setup-layers.sh         # Clones pinned rel-v2026.1 upstream layers
     ├── init-build.sh           # Generates build/conf/{bblayers.conf,auto.conf}
     ├── build.sh                # Builds A53 Linux + R5F0 FreeRTOS targets
+    ├── build-sdks.sh           # Builds A53 Linux + R5F0 FreeRTOS SDK installers
     ├── run-qemu.sh             # Convenience wrapper around runqemu
     └── verify-qemu.py          # Automated PTY boot + R5F0 FreeRTOS OpenAMP RPMsg test
 ```
@@ -231,14 +239,61 @@ Two image recipes are provided in `layers/meta-zcu106-hsm/recipes-core/images/`:
 
 ---
 
+## Application & Library SDKs (A53 Linux + R5F0 FreeRTOS)
+
+Build both self-extracting SDK installers inside the container:
+
+```bash
+/workdir/scripts/build-sdks.sh
+```
+
+By default, this builds:
+1. **A53 Linux SDK** (`bitbake zcu106-hsm-image -c populate_sdk`):
+   * Output: `build/tmp/deploy/sdk/poky-glibc-x86_64-zcu106-hsm-image-cortexa72-cortexa53-zynqmp-zcu106-hsm-multidomain-toolchain-*.sh`
+   * Includes `aarch64-poky-linux-gcc/g++/gdb`, `cmake`, `ninja`, `meson`, `pkg-config`, and target sysroot headers/libraries for `glibc`, `openssl` (`libcrypto`), `libmetal`, and `open-amp`.
+   * *(Pass `zcu106-hsm-image-dev` as an argument to `build-sdks.sh` if you also want debug/dev target packages in the Linux SDK sysroot.)*
+2. **R5F0 FreeRTOS SDK** (`bitbake mc:zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos:zcu106-hsm-r5-freertos-sdk`):
+   * Recipe: `layers/meta-zcu106-hsm/recipes-core/meta/zcu106-hsm-r5-freertos-sdk.bb`
+   * Output: `build/tmp-zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos/deploy/sdk/zcu106-hsm-r5-freertos-x86_64-toolchain-1.0.sh`
+   * Includes `arm-xilinx-eabi-gcc/g++/gdb`, `cmake`, `ninja`, `pkg-config`, `Xilinx.spec`, `r5f0-openamp-lscript.ld`, `newlib`, `libgloss`, `freertos10-xilinx` (`FreeRTOS.h`, `libfreertos.a`), `libxil`, `xilstandalone`, `xiltimer`, `libmetal-xlnx`, `open-amp-xlnx`, `scugic`, `uartps`, `ipipsu`, `ttcps`, and SDT/device-tree headers.
+
+### Installing and Using the SDKs
+
+```bash
+mkdir -p /workdir/sdk/linux /workdir/sdk/freertos-r5
+./build/tmp/deploy/sdk/poky-glibc-x86_64-zcu106-hsm-image-*.sh -y -d /workdir/sdk/linux
+./build/tmp-zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos/deploy/sdk/zcu106-hsm-r5-freertos-x86_64-toolchain-1.0.sh -y -d /workdir/sdk/freertos-r5
+```
+
+**A53 Linux custom CMake app/library example:**
+
+```bash
+source /workdir/sdk/linux/environment-setup-cortexa72-cortexa53-poky-linux
+cmake -S /path/to/linux-app -B build-linux -G Ninja
+cmake --build build-linux
+```
+
+**R5F0 FreeRTOS custom CMake app/library example:**
+
+```bash
+source /workdir/sdk/freertos-r5/environment-setup-cortexr5-vfpv3d16-xilinx-eabi
+cmake -S /path/to/r5-app -B build-r5 -G Ninja \
+    -DCMAKE_C_FLAGS="${CFLAGS} -DSDT -DFREERTOS_BSP -DXLNX_PLATFORM -specs=${SDKTARGETSYSROOT}/usr/include/Xilinx.spec" \
+    -DCMAKE_EXE_LINKER_FLAGS="${LDFLAGS} -specs=${SDKTARGETSYSROOT}/usr/include/Xilinx.spec -Wl,-T,${SDKTARGETSYSROOT}/usr/lib/r5f0-openamp-lscript.ld"
+cmake --build build-r5
+```
+
+> Link R5F0 FreeRTOS executables with `-Wl,--start-group -lfreertos -lopen_amp -lmetal -lxilstandalone -lxil -lxiltimer -lscugic -luartps -lipipsu -lttcps -lc -lgcc -Wl,--end-group` and a linker script matching `rproc0` (`0x9800000`, `16 MiB`) and R5F0 ATCM/BTCM (`0x0` / `0x20000`).
+
 ---
+
 ## Rapid Prototyping Guide for PQC HSM
 
 - **R5F0 FreeRTOS firmware (HSM crypto enclave side)**:
   - Built under multiconfig `zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos` (`DISTRO = "xilinx-freertos"`, `ESW_MACHINE = "psu_cortexr5_0"`).
-  - Upstream OpenAMP FreeRTOS recipe: `layers/meta-xilinx/meta-xilinx-standalone-sdt/recipes-libraries/open-amp/open-amp-xlnx-echo.bb` (paired with `layers/meta-xilinx/meta-xilinx-standalone-sdt/recipes-applications/openamp-fw/openamp-fw-echo-testd.bb`).
-  - Add your custom PQC FreeRTOS firmware recipe in `layers/meta-zcu106-hsm/recipes-firmware/` and package its `.elf` into Linux `/lib/firmware/` using `inherit fw-package` (matching `layers/meta-xilinx/docs/README.fw.package.md`).
+  - Upstream OpenAMP FreeRTOS recipe: `layers/meta-xilinx/meta-xilinx-core/dynamic-layers/openamp-layer/recipes-openamp/rpmsg-examples/open-amp-xlnx-echo_v2026.1.bb` (paired with `layers/meta-xilinx/meta-xilinx-standalone-sdt/recipes-applications/openamp-fw/openamp-fw-echo-testd.bb`).
+  - Prototype rapidly using `/workdir/sdk/freertos-r5`, then integrate into Yocto via `layers/meta-zcu106-hsm/recipes-firmware/` and package its `.elf` into Linux `/lib/firmware/` using `inherit fw-package` (matching `layers/meta-xilinx/docs/README.fw.package.md`).
   - **Linker note:** `open-amp-xlnx-echo-freertos` places `.rodata`/`.data`/`.bss`/`.heap`/`.stack` in `psu_r5_0_btcm_MEM_0` (64 KiB). For large PQC key/polynomial tables and stacks (ML-KEM / ML-DSA / SLH-DSA), customize `lscript.ld` in your firmware recipe to place bulk data/heap/stack sections in the 16 MiB `rproc0` DDR region (`0x9800000`).
 - **A53 Linux client / HSM service (rich OS side)**:
-  - Add Linux userspace daemon/CLI recipes (e.g., PKCS#11 / RPMsg `/dev/rpmsg*` client) in `layers/meta-zcu106-hsm/recipes-apps/` and append them to `CORE_IMAGE_EXTRA_INSTALL` in `layers/meta-zcu106-hsm/recipes-core/images/zcu106-hsm-image.bb` (use `zcu106-hsm-image-dev` for QEMU prototyping and `zcu106-hsm-image` for production-clean builds).
+  - Prototype rapidly using `/workdir/sdk/linux` (`libcrypto`, `libmetal`, `libopen_amp`), then add Linux daemon/CLI recipes in `layers/meta-zcu106-hsm/recipes-apps/` and append them to `CORE_IMAGE_EXTRA_INSTALL` in `layers/meta-zcu106-hsm/recipes-core/images/zcu106-hsm-image-common.inc`.
   - Rebuild incrementally via `/workdir/scripts/build.sh` (reusing `sstate-cache/`).
