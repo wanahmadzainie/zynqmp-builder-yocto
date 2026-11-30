@@ -1,0 +1,23 @@
+# ZCU106 Cortex-R5F0 FreeRTOS CMake defaults (loaded by OEToolchainConfig.cmake)
+if(_ZCU106_HSM_R5_FREERTOS_CMAKE_LOADED)
+    return()
+endif()
+set(_ZCU106_HSM_R5_FREERTOS_CMAKE_LOADED TRUE)
+
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+
+if(NOT DEFINED R5_FREERTOS_LSCRIPT)
+    if(DEFINED ENV{R5_FREERTOS_LSCRIPT} AND NOT "$ENV{R5_FREERTOS_LSCRIPT}" STREQUAL "")
+        set(R5_FREERTOS_LSCRIPT "$ENV{R5_FREERTOS_LSCRIPT}")
+    else()
+        set(R5_FREERTOS_LSCRIPT "$ENV{OECORE_TARGET_SYSROOT}/usr/share/zcu106-hsm/r5f0-openamp-lscript.ld")
+    endif()
+endif()
+
+if(NOT DEFINED CMAKE_EXE_LINKER_FLAGS)
+    string(FIND "${CMAKE_EXE_LINKER_FLAGS_INIT}" "-Wl,-T," _zcu106_has_lscript)
+    if(_zcu106_has_lscript EQUAL -1)
+        string(APPEND CMAKE_EXE_LINKER_FLAGS_INIT " -Wl,-T,${R5_FREERTOS_LSCRIPT}")
+    endif()
+endif()

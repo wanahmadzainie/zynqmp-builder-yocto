@@ -3,9 +3,6 @@ DESCRIPTION = "Installable cross-compilation SDK for custom Cortex-R5F0 FreeRTOS
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
-SRC_URI = "file://r5f0-openamp-lscript.ld"
-S = "${WORKDIR}"
-
 inherit populate_sdk
 
 COMPATIBLE_HOST = "[^-]*-[^-]*-eabi"
@@ -22,6 +19,7 @@ TOOLCHAIN_HOST_TASK = " \
     nativesdk-ninja \
     nativesdk-pkgconfig \
     nativesdk-sdk-provides-dummy \
+    nativesdk-zcu106-hsm-r5-freertos-env \
 "
 
 TOOLCHAIN_TARGET_TASK = " \
@@ -57,11 +55,7 @@ TOOLCHAIN_TARGET_TASK = " \
     ttcps-staticdev \
     device-tree-dev \
     sdt-artifacts-dev \
+    r5f0-openamp-linker-script \
 "
 
 TOOLCHAIN_OUTPUTNAME = "zcu106-hsm-r5-freertos-${SDK_ARCH}-toolchain-${DISTRO_VERSION}"
-
-create_sdk_files:append () {
-    install -Dm 0644 ${WORKDIR}/r5f0-openamp-lscript.ld \
-        ${SDK_OUTPUT}${SDKTARGETSYSROOT}${libdir}/r5f0-openamp-lscript.ld
-}
