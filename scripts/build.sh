@@ -4,6 +4,11 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${PROJECT_DIR}/build"
 
+if [[ ! -f "${BUILD_DIR}/conf/auto.conf" || ! -f "${BUILD_DIR}/conf/bblayers.conf" ]]; then
+    echo "Error: ${BUILD_DIR}/conf/{auto.conf,bblayers.conf} not found. Run /workdir/scripts/init-build.sh first." >&2
+    exit 1
+fi
+
 set +u
 # shellcheck disable=SC1091
 source "${PROJECT_DIR}/layers/poky/oe-init-build-env" "${BUILD_DIR}" > /dev/null
