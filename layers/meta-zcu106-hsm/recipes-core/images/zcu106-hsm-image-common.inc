@@ -1,14 +1,13 @@
-LICENSE = "MIT"
-
 require recipes-core/images/core-image-minimal.bb
 
-CORE_IMAGE_EXTRA_INSTALL += " \
+IMAGE_INSTALL += " \
     kernel-modules \
+    libcrypto \
     libmetal \
     open-amp \
-    openssl \
     rpmsg-utils \
     openamp-fw-echo-testd-freertos \
 "
 
 TOOLCHAIN_HOST_TASK:append = " nativesdk-ninja"
+TOOLCHAIN_TARGET_TASK:append = " openssl-dev"

@@ -11,9 +11,10 @@ IMAGE_FEATURES += " \
     tools-debug \
 "
 
-CORE_IMAGE_EXTRA_INSTALL += " \
+IMAGE_INSTALL += " \
     gdbserver \
     openssh-sftp-server \
+    openssl-bin \
     rpmsg-echo-test \
     tcf-agent \
     r5-demo-scripts \
