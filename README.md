@@ -233,7 +233,7 @@ Two image recipes are provided in `layers/meta-zcu106-hsm/recipes-core/images/`:
 |---|---|---|
 | **Root & Login** | `allow-empty-password`, `empty-root-password`, `allow-root-login` | `EXTRA_IMAGE_FEATURES = ""` + `IMAGE_FEATURES:remove` in `zcu106-hsm-image.bb`; passwordless `root` blocked (`Login incorrect`); add an account/SSH key via `extrausers` (`EXTRA_USERS_PARAMS`) when customizing for field use |
 | **Network & Debug** | `ssh-server-openssh`, `openssh-sftp-server`, `tools-debug`, `gdbserver`, `tcf-agent` | Not installed |
-| **Test/Demo Tools** | `rpmsg-echo-test`, `r5-demo-scripts` (`r5-freertos-demo`) | Not installed (only `kernel-modules`, `libmetal`, `open-amp`, `openssl`, `rpmsg-utils`) |
+| **Test/Demo Tools** | `rpmsg-echo-test`, `r5-demo-scripts` (`r5-freertos-demo`) | Not installed (only `kernel-modules`, `libcrypto`, `libmetal`, `open-amp`, `rpmsg-utils`; `openssl-bin` is in dev only) |
 | **R5F0 Firmware** | `openamp-fw-echo-testd-freertos` (`/lib/firmware/image_echo_test`) | Placeholder `openamp-fw-echo-testd-freertos` until replaced by your PQC HSM firmware recipe |
 | **Status / Hardening Roadmap** | Ready for QEMU prototyping (`scripts/build.sh`, `scripts/run-qemu.sh`) | Baseline only: before field deployment, move from reference `DISTRO = "poky"` to a hardened custom distro, restrict R5F0 DDR/UART (`uart1`) + enable XMPU/XPPU, enable read-only rootfs/`dm-verity`, and sign/encrypt `BOOT.bin` via Bootgen |
 
@@ -255,7 +255,7 @@ By default, this builds:
 2. **R5F0 FreeRTOS SDK** (`bitbake mc:zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos:zcu106-hsm-r5-freertos-sdk`):
    * Recipe: `layers/meta-zcu106-hsm/recipes-core/meta/zcu106-hsm-r5-freertos-sdk.bb`
    * Output: `build/tmp-zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos/deploy/sdk/zcu106-hsm-r5-freertos-x86_64-toolchain-1.0.sh`
-   * Includes `arm-xilinx-eabi-gcc/g++/gdb`, `cmake`, `ninja`, `pkg-config`, `Xilinx.spec`, `r5f0-openamp-lscript.ld`, `newlib`, `libgloss`, `freertos10-xilinx` (`FreeRTOS.h`, `libfreertos.a`), `libxil`, `xilstandalone`, `xiltimer`, `libmetal-xlnx`, `open-amp-xlnx`, `scugic`, `uartps`, `ipipsu`, `ttcps`, and SDT/device-tree headers.
+   * Includes `arm-xilinx-eabi-gcc/g++/gdb`, `cmake`, `ninja`, `pkg-config`, `Xilinx.spec`, `r5f0-openamp-lscript.ld` (`/usr/share/zcu106-hsm/r5f0-openamp-lscript.ld`), `newlib`, `libgloss`, `freertos10-xilinx` (`FreeRTOS.h`, `libfreertos.a`), `libxil`, `xilstandalone`, `xiltimer`, `libmetal-xlnx`, `open-amp-xlnx`, `scugic`, `uartps`, `ipipsu`, `ttcps`, SDT/device-tree headers, and automatic `environment-setup.d` / CMake toolchain hooks.
 
 ### Installing and Using the SDKs
 
@@ -277,11 +277,11 @@ cmake --build build-linux
 
 ```bash
 source /workdir/sdk/freertos-r5/environment-setup-cortexr5-vfpv3d16-xilinx-eabi
-cmake -S /path/to/r5-app -B build-r5 -G Ninja \
-    -DCMAKE_C_FLAGS="${CFLAGS} -DSDT -DFREERTOS_BSP -DXLNX_PLATFORM -specs=${SDKTARGETSYSROOT}/usr/include/Xilinx.spec" \
-    -DCMAKE_EXE_LINKER_FLAGS="${LDFLAGS} -specs=${SDKTARGETSYSROOT}/usr/include/Xilinx.spec -Wl,-T,${SDKTARGETSYSROOT}/usr/lib/r5f0-openamp-lscript.ld"
+cmake -S /path/to/r5-app -B build-r5 -G Ninja
 cmake --build build-r5
 ```
+
+*(Pass `-DR5_FREERTOS_LSCRIPT=/path/to/custom-lscript.ld` if overriding the default `${SDKTARGETSYSROOT}/usr/share/zcu106-hsm/r5f0-openamp-lscript.ld`.)*
 
 > Link R5F0 FreeRTOS executables with `-Wl,--start-group -lfreertos -lopen_amp -lmetal -lxilstandalone -lxil -lxiltimer -lscugic -luartps -lipipsu -lttcps -lc -lgcc -Wl,--end-group` and a linker script matching `rproc0` (`0x9800000`, `16 MiB`) and R5F0 ATCM/BTCM (`0x0` / `0x20000`).
 
@@ -295,5 +295,5 @@ cmake --build build-r5
   - Prototype rapidly using `/workdir/sdk/freertos-r5`, then integrate into Yocto via `layers/meta-zcu106-hsm/recipes-firmware/` and package its `.elf` into Linux `/lib/firmware/` using `inherit fw-package` (matching `layers/meta-xilinx/docs/README.fw.package.md`).
   - **Linker note:** `open-amp-xlnx-echo-freertos` places `.rodata`/`.data`/`.bss`/`.heap`/`.stack` in `psu_r5_0_btcm_MEM_0` (64 KiB). For large PQC key/polynomial tables and stacks (ML-KEM / ML-DSA / SLH-DSA), customize `lscript.ld` in your firmware recipe to place bulk data/heap/stack sections in the 16 MiB `rproc0` DDR region (`0x9800000`).
 - **A53 Linux client / HSM service (rich OS side)**:
-  - Prototype rapidly using `/workdir/sdk/linux` (`libcrypto`, `libmetal`, `libopen_amp`), then add Linux daemon/CLI recipes in `layers/meta-zcu106-hsm/recipes-apps/` and append them to `CORE_IMAGE_EXTRA_INSTALL` in `layers/meta-zcu106-hsm/recipes-core/images/zcu106-hsm-image-common.inc`.
+  - Prototype rapidly using `/workdir/sdk/linux` (`libcrypto`, `libmetal`, `libopen_amp`), then add Linux daemon/CLI recipes in `layers/meta-zcu106-hsm/recipes-apps/` and append them to `IMAGE_INSTALL` in `layers/meta-zcu106-hsm/recipes-core/images/zcu106-hsm-image-common.inc`.
   - Rebuild incrementally via `/workdir/scripts/build.sh` (reusing `sstate-cache/`).
