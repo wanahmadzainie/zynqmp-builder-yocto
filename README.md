@@ -160,41 +160,13 @@ git clone -b rel-v2026.1 --depth 1 https://github.com/Xilinx/meta-amd-adaptive-s
 ### Step 4: Configure `auto.conf` and Build Images
 
 Run `/workdir/scripts/init-build.sh` to generate `/workdir/build/conf/bblayers.conf` and `/workdir/build/conf/auto.conf`:
+- Sets `EXTRA_IMAGE_FEATURES = ""` in `auto.conf` so Poky's default `local.conf` (`EXTRA_IMAGE_FEATURES ?= "debug-tweaks"`) does **not** leak passwordless root login into `zcu106-hsm-image`.
+- Enables `INHERIT += "rm_work"`, `BB_HASHSERVE ?= "auto"`, `BB_SIGNATURE_HANDLER ?= "OEEquivHash"`, and `oe.utils.cpu_count(at_most=16)`.
 
-```bitbake
-MACHINE = "zynqmp-zcu106-hsm-multidomain"
-DISTRO = "poky"
-DISTRO_FEATURES:append = " openamp"
-ENABLE_OPENAMP_DTSI = "2"
-PREFERRED_PROVIDER_openamp-fw-echo-testd = "openamp-fw-echo-testd-freertos"
-
-DL_DIR ?= "${TOPDIR}/../downloads"
-SSTATE_DIR ?= "${TOPDIR}/../sstate-cache"
-
-BB_NUMBER_THREADS ?= "${@oe.utils.cpu_count(at_most=16)}"
-PARALLEL_MAKE ?= "-j ${@oe.utils.cpu_count(at_most=16)}"
-BB_HASHSERVE ?= "auto"
-BB_SIGNATURE_HANDLER ?= "OEEquivHash"
-INHERIT += "rm_work"
-RM_WORK_EXCLUDE += "zcu106-hsm-image zcu106-hsm-image-dev open-amp-xlnx-echo-freertos qemu-helper-native"
-
-LICENSE_FLAGS_ACCEPTED += "xilinx"
-SKIP_META_VIRT_SANITY_CHECK = "1"
-
-XILINX_QEMUBOOT = "1"
-QB_SLIRP_OPT:forcevariable = "-netdev user,id=net0,hostfwd=tcp:0.0.0.0:2222-:22,hostfwd=tcp:0.0.0.0:2345-:2345,hostfwd=tcp:0.0.0.0:1534-:1534"
-PACKAGECONFIG:remove:pn-qemu-xilinx-system-native = "virglrenderer epoxy"
-PACKAGECONFIG:remove:pn-qemu-xilinx-native = "virglrenderer epoxy sdl"
-PACKAGECONFIG:remove:pn-qemu-system-native = "virglrenderer epoxy sdl"
-```
-
-Two image recipes are provided in `layers/meta-zcu106-hsm/recipes-core/images/`:
-- **`zcu106-hsm-image-dev`** (default in `scripts/build.sh` and `scripts/run-qemu.sh`): Adds `allow-empty-password`, `empty-root-password`, `allow-root-login`, `ssh-server-openssh`, `openssh-sftp-server`, `tools-debug`, `gdbserver`, `tcf-agent`, `rpmsg-echo-test`, and `r5-demo-scripts` for QEMU prototyping.
-- **`zcu106-hsm-image`**: Minimal production-oriented baseline image without passwordless root login or debug daemons.
-
-Verify recipe parsing and build:
+Build the images:
 
 ```bash
+source /workdir/layers/poky/oe-init-build-env /workdir/build
 bitbake -p
 /workdir/scripts/build.sh                  # builds zcu106-hsm-image-dev + freertos-hello-world
 /workdir/scripts/build.sh zcu106-hsm-image # builds production baseline image
@@ -231,13 +203,13 @@ Expected result:
 - `echo_test -n 5` completes Rounds 0–4 with `Error count = 0`.
 - Press `Ctrl+A` then `X` to exit QEMU.
 
-To run the automated end-to-end QEMU smoke test:
+Run the automated end-to-end QEMU smoke test:
 
 ```bash
 python3 /workdir/scripts/verify-qemu.py
 ```
 
-To SSH into the running QEMU Linux guest from the host machine:
+SSH into the running QEMU Linux guest from the host machine:
 
 ```bash
 ssh -p 22222 root@localhost
@@ -245,6 +217,21 @@ ssh -p 22222 root@localhost
 
 ---
 
+## Development vs. Production Baseline Images
+
+Two image recipes are provided in `layers/meta-zcu106-hsm/recipes-core/images/`:
+
+| Dimension | Development (`zcu106-hsm-image-dev`) | Production Baseline (`zcu106-hsm-image`) |
+|---|---|---|
+| **Root & Login** | `allow-empty-password`, `empty-root-password`, `allow-root-login` | `EXTRA_IMAGE_FEATURES = ""` + `IMAGE_FEATURES:remove` in `zcu106-hsm-image.bb`; passwordless `root` blocked (`Login incorrect`); add an account/SSH key via `extrausers` (`EXTRA_USERS_PARAMS`) when customizing for field use |
+| **Network & Debug** | `ssh-server-openssh`, `openssh-sftp-server`, `tools-debug`, `gdbserver`, `tcf-agent` | Not installed |
+| **Test/Demo Tools** | `rpmsg-echo-test`, `r5-demo-scripts` (`r5-freertos-demo`) | Not installed (only `kernel-modules`, `libmetal`, `open-amp`, `openssl`, `rpmsg-utils`) |
+| **R5F0 Firmware** | `openamp-fw-echo-testd-freertos` (`/lib/firmware/image_echo_test`) | Placeholder `openamp-fw-echo-testd-freertos` until replaced by your PQC HSM firmware recipe |
+| **Status / Hardening Roadmap** | Ready for QEMU prototyping (`scripts/build.sh`, `scripts/run-qemu.sh`) | Baseline only: before field deployment, move from reference `DISTRO = "poky"` to a hardened custom distro, restrict R5F0 DDR/UART (`uart1`) + enable XMPU/XPPU, enable read-only rootfs/`dm-verity`, and sign/encrypt `BOOT.bin` via Bootgen |
+
+---
+
+---
 ## Rapid Prototyping Guide for PQC HSM
 
 - **R5F0 FreeRTOS firmware (HSM crypto enclave side)**:
@@ -252,7 +239,6 @@ ssh -p 22222 root@localhost
   - Upstream OpenAMP FreeRTOS recipe: `layers/meta-xilinx/meta-xilinx-standalone-sdt/recipes-libraries/open-amp/open-amp-xlnx-echo.bb` (paired with `layers/meta-xilinx/meta-xilinx-standalone-sdt/recipes-applications/openamp-fw/openamp-fw-echo-testd.bb`).
   - Add your custom PQC FreeRTOS firmware recipe in `layers/meta-zcu106-hsm/recipes-firmware/` and package its `.elf` into Linux `/lib/firmware/` using `inherit fw-package` (matching `layers/meta-xilinx/docs/README.fw.package.md`).
   - **Linker note:** `open-amp-xlnx-echo-freertos` places `.rodata`/`.data`/`.bss`/`.heap`/`.stack` in `psu_r5_0_btcm_MEM_0` (64 KiB). For large PQC key/polynomial tables and stacks (ML-KEM / ML-DSA / SLH-DSA), customize `lscript.ld` in your firmware recipe to place bulk data/heap/stack sections in the 16 MiB `rproc0` DDR region (`0x9800000`).
-  - **Hardware isolation note:** Before deploying to physical ZCU106 hardware, restrict `R5_0_FREERTOS` DDR visibility in the domain YAML, assign a dedicated UART (`uart1`) to R5F0, and enable XMPU/XPPU memory protection.
 - **A53 Linux client / HSM service (rich OS side)**:
   - Add Linux userspace daemon/CLI recipes (e.g., PKCS#11 / RPMsg `/dev/rpmsg*` client) in `layers/meta-zcu106-hsm/recipes-apps/` and append them to `CORE_IMAGE_EXTRA_INSTALL` in `layers/meta-zcu106-hsm/recipes-core/images/zcu106-hsm-image.bb` (use `zcu106-hsm-image-dev` for QEMU prototyping and `zcu106-hsm-image` for production-clean builds).
   - Rebuild incrementally via `/workdir/scripts/build.sh` (reusing `sstate-cache/`).
