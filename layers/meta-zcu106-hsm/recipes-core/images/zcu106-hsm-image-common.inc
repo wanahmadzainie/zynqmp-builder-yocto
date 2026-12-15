@@ -1,7 +1,8 @@
 require recipes-core/images/core-image-minimal.bb
 
 IMAGE_INSTALL += " \
-    kernel-modules \
+    kernel-module-rpmsg-char \
+    kernel-module-rpmsg-ctrl \
     libcrypto \
     libmetal \
     open-amp \

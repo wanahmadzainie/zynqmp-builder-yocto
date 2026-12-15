@@ -13,9 +13,15 @@ IMAGE_FEATURES += " \
 
 IMAGE_INSTALL += " \
     gdbserver \
+    kernel-modules \
     openssh-sftp-server \
     openssl-bin \
     rpmsg-echo-test \
     tcf-agent \
     r5-demo-scripts \
 "
+
+WKS_FILE = "zcu106-hsm-dev.wks"
+COMPATIBLE_MACHINE = "zynqmp-zcu106-hsm-multidomain"
+inherit hsm-fitimage
+HSM_FIT_BOOTARGS = "root=/dev/mmcblk0p2 rw rootwait"
