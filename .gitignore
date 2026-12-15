@@ -8,6 +8,7 @@
 # Ignore cloned upstream layers, keep custom HSM layer tracked
 /layers/*
 !/layers/meta-zcu106-hsm/
+!/layers/meta-zcu106-hsm-bsp/
 
 # Editor / Python / temporary artifacts
 __pycache__/

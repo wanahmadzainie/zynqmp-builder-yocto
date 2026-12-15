@@ -7,6 +7,7 @@ services:
     container_name: zynqmp-zcu106-yocto
     stdin_open: true
     tty: true
+    init: true
     working_dir: /workdir
     environment:
       - HOST_UID=${HOST_UID:-1000}
