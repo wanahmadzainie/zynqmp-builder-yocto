@@ -1,0 +1,4 @@
+define KFEATURE_DESCRIPTION "ZCU106 HSM built-in dm-verity and dm-init support"
+define KFEATURE_COMPATIBILITY board
+
+kconf non-hardware hsm-dm-verity.cfg
