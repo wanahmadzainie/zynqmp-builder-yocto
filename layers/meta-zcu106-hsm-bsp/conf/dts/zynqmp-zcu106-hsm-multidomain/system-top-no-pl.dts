@@ -5748,10 +5748,10 @@
                 ref48 = "/ref48M";
                 refhdmi = "/refhdmi";
                 dpcon_in = "/dpcon/port/endpoint";
-                rproc0 = "/reserved-memory/rproc0@9800000";
-                vdev0vring0 = "/reserved-memory/vdev0vring0@a800000";
-                vdev0vring1 = "/reserved-memory/vdev0vring1@a804000";
-                vdev0buffer = "/reserved-memory/vdev0buffer@a808000";
+                rproc0 = "/reserved-memory/rproc0@a000000";
+                vdev0vring0 = "/reserved-memory/vdev0vring0@b000000";
+                vdev0vring1 = "/reserved-memory/vdev0vring1@b004000";
+                vdev0buffer = "/reserved-memory/vdev0buffer@b008000";
                 cma_reserved_4e200000 = "/reserved-memory/cma_reserved@4e200000";
         };
 
@@ -5794,13 +5794,25 @@
                 R5_0_FREERTOS {
                         phandle = <0x148>;
                         compatible = "openamp,domain-v1";
-                        sram = <0x0 0x9800000 0x0 0x1000000 0x0 0xbeef 0x0 0x10000>;
+                        sram = <0x0 0xa000000 0x0 0x1000000 0x0 0xbeef 0x0 0x10000>;
                         reserved-memory = <0x143 0x144 0x145 0x146>;
                         cpus = <&cpus_r5_0 0x1 0x80000000>;
                         os,type = "freertos";
+                        memory = <0x0 0xa000000 0x0 0x1000000>;
+                        access = <&uart1 0x0>,
+                         <&ttc3 0x0>,
+                         <&ipi1 0x0>,
+                         <&gic_r5 0x0>,
+                         <&psu_r5_0_atcm 0x0>,
+                         <&psu_r5_0_btcm 0x0>;
                         rpu_pd_val = <0x7e 0x7>;
                         cpu_config_str = "split";
                         core_num = "0";
+                        access-json = "[{\"dev\": \"serial@ff010000\"}, {\"dev\": \"timer@ff140000\"}, {\"dev\": \"ipi@ff310000\"}, {\"dev\": \"interrupt-controller@f9000000\"}, {\"dev\": \"psu_r5_0_atcm@0\"}, {\"dev\": \"psu_r5_0_btcm@20000\"}]";
+
+                        chosen {
+                                stdout-path = "serial1:115200n8";
+                        };
 
                         domain-to-domain {
                                 compatible = "openamp,domain-to-domain-v1";
@@ -5825,32 +5837,32 @@
                 #size-cells = <0x2>;
                 #address-cells = <0x2>;
 
-                rproc0: rproc0@9800000 {
+                rproc0: rproc0@a000000 {
                         phandle = <0x146>;
                         label = "rproc0";
                         no-map;
-                        reg = <0x0 0x9800000 0x0 0x1000000>;
+                        reg = <0x0 0xa000000 0x0 0x1000000>;
                 };
 
-                vdev0vring0: vdev0vring0@a800000 {
+                vdev0vring0: vdev0vring0@b000000 {
                         phandle = <0x145>;
                         label = "vdev0vring0";
                         no-map;
-                        reg = <0x0 0xa800000 0x0 0x4000>;
+                        reg = <0x0 0xb000000 0x0 0x4000>;
                 };
 
-                vdev0vring1: vdev0vring1@a804000 {
+                vdev0vring1: vdev0vring1@b004000 {
                         phandle = <0x144>;
                         label = "vdev0vring1";
                         no-map;
-                        reg = <0x0 0xa804000 0x0 0x4000>;
+                        reg = <0x0 0xb004000 0x0 0x4000>;
                 };
 
-                vdev0buffer: vdev0buffer@a808000 {
+                vdev0buffer: vdev0buffer@b008000 {
                         phandle = <0x143>;
                         label = "vdev0buffer";
                         no-map;
-                        reg = <0x0 0xa808000 0x0 0x100000>;
+                        reg = <0x0 0xb008000 0x0 0x100000>;
                 };
 
                 cma_reserved_4e200000: cma_reserved@4e200000 {

@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: MIT */
+/*
+ * Linux domain isolation overrides for ZCU106 HSM multidomain:
+ *  - Disable uart1 in Linux (dedicated to Cortex-R5F0 FreeRTOS console)
+ *  - Disable unused headless FPD/LPD peripherals (GPU, SATA, USB0, DisplayPort)
+ *  - Remove gen-machineconf fail-open init_fatal_sh=1 from kernel bootargs
+ */
+
+/ {
+	chosen {
+		bootargs = "earlycon console=ttyPS0,115200 clk_ignore_unused";
+	};
+};
+
+&uart1 {
+	status = "disabled";
+};
+
+&gpu {
+	status = "disabled";
+};
+
+&sata {
+	status = "disabled";
+};
+
+&usb0 {
+	status = "disabled";
+};
+
+&dwc3_0 {
+	status = "disabled";
+};
+
+&zynqmp_dpdma {
+	status = "disabled";
+};
+
+&zynqmp_dpsub {
+	status = "disabled";
+};

@@ -2,24 +2,28 @@ reserved-memory:
   ranges: true
   "#size-cells": 2
   "#address-cells": 2
-  rproc0@9800000:
+
+  rproc0@a000000:
     label: rproc0
-    start: 0x9800000
+    start: 0xa000000
     size: 0x1000000
     no-map: 1
-  vdev0vring0@a800000:
+
+  vdev0vring0@b000000:
     label: vdev0vring0
-    start: 0xa800000
+    start: 0xb000000
     size: 0x4000
     no-map: 1
-  vdev0vring1@a804000:
+
+  vdev0vring1@b004000:
     label: vdev0vring1
-    start: 0xa804000
+    start: 0xb004000
     size: 0x4000
     no-map: 1
-  vdev0buffer@a808000:
+
+  vdev0buffer@b008000:
     label: vdev0buffer
-    start: 0xa808000
+    start: 0xb008000
     size: 0x100000
     no-map: 1
 
@@ -27,40 +31,38 @@ domains:
   APU_Linux:
     compatible: openamp,domain-v1
     reserved-memory:
-      - vdev0buffer@a808000
-      - vdev0vring1@a804000
-      - vdev0vring0@a800000
-      - rproc0@9800000
-
+      - vdev0buffer@b008000
+      - vdev0vring1@b004000
+      - vdev0vring0@b000000
+      - rproc0@a000000
     domain-to-domain:
       compatible: openamp,domain-to-domain-v1
       remoteproc-relation:
         compatible: openamp,remoteproc-v2
         relation0:
           remote: R5_0_FREERTOS
-          elfload: [ psu_r5_0_atcm_global@ffe00000, psu_r5_0_btcm_global@ffe20000, rproc0@9800000 ]
-
+          elfload: [ psu_r5_0_atcm_global@ffe00000, psu_r5_0_btcm_global@ffe20000, rproc0@a000000 ]
       rpmsg-relation:
         compatible: openamp,rpmsg-v1
         relation0:
           remote: R5_0_FREERTOS
-          carveouts: [ vdev0vring0@a800000, vdev0vring1@a804000, vdev0buffer@a808000 ]
+          carveouts: [ vdev0vring0@b000000, vdev0vring1@b004000, vdev0buffer@b008000 ]
           mbox: ipi_0_to_ipi_1
           timer: [ ttc0, ttc1 ]
 
   R5_0_FREERTOS:
     compatible: openamp,domain-v1
     sram:
-      - dev: rproc0@9800000
-        start: 0x9800000
+      - dev: rproc0@a000000
+        start: 0xa000000
         size: 0x1000000
       - dev: psu_r5_0_atcm_global@ffe00000
         size: 64K
     reserved-memory:
-      - vdev0buffer@a808000
-      - vdev0vring1@a804000
-      - vdev0vring0@a800000
-      - rproc0@9800000
+      - vdev0buffer@b008000
+      - vdev0vring1@b004000
+      - vdev0vring0@b000000
+      - rproc0@a000000
     domain-to-domain:
       compatible: openamp,domain-to-domain-v1
       rpmsg-relation:
@@ -68,5 +70,5 @@ domains:
         relation0:
           host: APU_Linux
           mbox: ipi_1_to_ipi_0
-          carveouts: [ vdev0vring0@a800000, vdev0vring1@a804000, vdev0buffer@a808000 ]
+          carveouts: [ vdev0vring0@b000000, vdev0vring1@b004000, vdev0buffer@b008000 ]
           timer: ttc3

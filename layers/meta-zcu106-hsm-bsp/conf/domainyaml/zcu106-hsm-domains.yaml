@@ -1,0 +1,36 @@
+domains:
+  APU_Linux:
+    compatible: openamp,domain-v1
+    cpus:
+      - cluster: cpus_a53
+        cpumask: 0xf
+        mode:
+          secure: true
+          el: 0x3
+    os,type: linux
+
+  R5_0_FREERTOS:
+    compatible: openamp,domain-v1
+    cpus:
+      - cluster: cpus_r5_0
+        cpumask: 0x1
+        mode:
+          secure: true
+        # cluster_cpu is required for RPU domains so Lopper generates remoteproc nodes.
+        cluster_cpu: psu_cortexr5_0
+    os,type: freertos
+    memory:
+      # 16 MiB DDR enclave aligned to 16 MiB boundary for ARMv7-R PMSAv7 MPU.
+      - start: 0xa000000
+        size: 0x1000000
+    chosen:
+      stdout-path: "serial1:115200n8"
+    access:
+      # Explicit DT unit-names prevent substring collisions in yaml_to_dts
+      # (e.g. uart1 -> pinctrl_uart1_default, atcm -> atcm_lockstep).
+      - dev: serial@ff010000
+      - dev: timer@ff140000
+      - dev: ipi@ff310000
+      - dev: interrupt-controller@f9000000
+      - dev: psu_r5_0_atcm@0
+      - dev: psu_r5_0_btcm@20000

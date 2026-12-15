@@ -1,0 +1,27 @@
+This BSP layer provides the Yocto Project (Scarthgap / AMD EDF rel-v2026.1)
+System Device Tree (SDT) multiconfig machine configuration, device trees,
+bootloader verified boot integration, and XMPU/XPPU bus firewall policy for
+the AMD Zynq UltraScale+ MPSoC ZCU106 PQC HSM platform:
+
+  - Cortex-A53 APU: Linux host domain (uart0 isolated)
+  - Cortex-R5F0 RPU: FreeRTOS OpenAMP domain (uart1/ttc3/ipi1, 16 MiB MPU DDR)
+  - Cortex-A53 FSBL & TF-A BL31: RSA-4096 Bootgen + XMPU/XPPU enforcement
+  - MicroBlaze PMU: PMU Firmware
+
+Dependencies
+============
+
+  URI: https://github.com/Xilinx/poky.git (branch: rel-v2026.1)
+  URI: https://github.com/Xilinx/meta-openamp.git (branch: rel-v2026.1)
+  URI: https://github.com/Xilinx/meta-xilinx.git (branch: rel-v2026.1)
+  URI: https://github.com/Xilinx/meta-amd-adaptive-socs.git (branch: rel-v2026.1)
+
+Maintainer
+==========
+
+  Wan Ahmad Zainie <wanahmadzainie@gmail.com>
+Patches
+------------
+
+Please submit any patches against this layer to the maintainer:
+  Wan Ahmad Zainie <wanahmadzainie@gmail.com>
