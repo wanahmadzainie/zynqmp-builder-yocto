@@ -2,12 +2,9 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_DIR="${PROJECT_DIR}/build"
-
-set +euo pipefail
 # shellcheck disable=SC1091
-source "${PROJECT_DIR}/layers/poky/oe-init-build-env" "${BUILD_DIR}" > /dev/null
-set -euo pipefail
+source "${PROJECT_DIR}/scripts/lib/oe-env.sh"
+zcu106_init_oe_env "${PROJECT_DIR}"
 
 # Ensure parted/mtools from qemu-helper-native sysroot are in PATH if needed
 for sysroot in "${BUILD_DIR}"/tmp/work/x86_64-linux/qemu-helper-native/*/recipe-sysroot-native; do
@@ -18,6 +15,7 @@ for sysroot in "${BUILD_DIR}"/tmp/work/x86_64-linux/qemu-helper-native/*/recipe-
 done
 
 IMAGE="${1:-zcu106-hsm-image-dev}"
+shift || true
 echo "Starting Zynq UltraScale+ MPSoC ZCU106 Multi-Arch QEMU (${IMAGE})..."
 echo "  - Cortex-A53 APU : Linux (serial console on stdio)"
 echo "  - Cortex-R5F0 RPU: FreeRTOS OpenAMP firmware (/lib/firmware/image_echo_test)"
@@ -28,4 +26,4 @@ echo "  - Inside Linux   : run 'r5-freertos-demo'"
 echo "  - Exit QEMU      : Ctrl+A then X"
 echo ""
 
-exec runqemu "${IMAGE}" nographic slirp
+exec runqemu "${IMAGE}" nographic slirp "$@"
