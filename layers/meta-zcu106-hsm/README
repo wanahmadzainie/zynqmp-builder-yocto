@@ -1,13 +1,14 @@
-This layer provides the Yocto Project (Scarthgap / AMD EDF rel-v2026.1)
-System Device Tree (SDT) multiconfig BSP and QEMU prototyping recipes for
-the AMD Zynq UltraScale+ MPSoC ZCU106 PQC HSM platform:
-
-  - Cortex-A53 APU: Linux (poky) with remoteproc and OpenAMP RPMsg
-  - Cortex-R5F0 RPU: FreeRTOS (xilinx-freertos) OpenAMP firmware
-  - Cortex-A53 FSBL & MicroBlaze PMU firmware
+This layer provides the zcu106-hsm Yocto Project (Scarthgap / AMD EDF
+rel-v2026.1) hardened distribution configuration, kernel metadata fragments
+(hardening, headless peripheral pruning, built-in dm-verity), FIT/verity
+imaging class, production/development images, and A53/R5F0 SDK recipes for
+the AMD Zynq UltraScale+ MPSoC ZCU106 PQC HSM platform.
 
 Dependencies
 ============
+
+  URI: local (layers/meta-zcu106-hsm-bsp)
+  layer: zcu106-hsm-bsp
 
   URI: https://github.com/Xilinx/poky.git
   branch: rel-v2026.1
@@ -39,4 +40,11 @@ Adding the meta-zcu106-hsm layer
 ================================
 
 Run:
+  bitbake-layers add-layer /path/to/layers/meta-zcu106-hsm-bsp
   bitbake-layers add-layer /path/to/layers/meta-zcu106-hsm
+
+Patches
+------------
+
+Please submit any patches against this layer to the maintainer:
+  Wan Ahmad Zainie <wanahmadzainie@gmail.com>
