@@ -1,0 +1,5 @@
+# Partitioned SD image for ZCU106 HSM development builds (signed FIT boot).
+# Partition 1 (/boot) carries ONLY RSA-4096 authenticated BOOT.bin and signed
+# image.ub; Partition 2 (/) holds the writable ext4 development rootfs.
+part /boot --source bootimg-partition --fixed-size=128M --fstype=vfat --use-label --label boot --active --align 4
+part /     --source rootfs --exclude-path=boot/ --fstype=ext4 --use-label --label root --align 4

@@ -1,0 +1,7 @@
+# Partitioned SD image for verified production builds.
+# Partition 1 (/boot) uses bootimg-partition to carry ONLY RSA-4096
+# authenticated BOOT.bin and signed image.ub (with dm-mod.create root-hash).
+# Partition 2 (/) is an exact raw copy of .ext4.verity without --label so wic
+# does not mutate the ext4 superblock.
+part /boot --source bootimg-partition --fixed-size=128M --fstype=vfat --use-label --label boot --active --align 4
+part /     --source rawcopy-verity --sourceparams="file=${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.${VERITY_IMAGE_FSTYPE}${VERITY_IMAGE_SUFFIX}" --fstype=ext4 --align 4
