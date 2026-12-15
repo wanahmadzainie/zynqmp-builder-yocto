@@ -4,10 +4,10 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${PROJECT_DIR}/build"
 
-set +u
+set +euo pipefail
 # shellcheck disable=SC1091
 source "${PROJECT_DIR}/layers/poky/oe-init-build-env" "${BUILD_DIR}" > /dev/null
-set -u
+set -euo pipefail
 
 cat << 'EOF_BBL' > "${BUILD_DIR}/conf/bblayers.conf"
 POKY_BBLAYERS_CONF_VERSION = "2"
@@ -34,6 +34,7 @@ BBLAYERS ?= " \
   ${TOPDIR}/../layers/meta-xilinx/meta-xilinx-multimedia \
   ${TOPDIR}/../layers/meta-amd-adaptive-socs/meta-amd-adaptive-socs-core \
   ${TOPDIR}/../layers/meta-amd-adaptive-socs/meta-amd-adaptive-socs-bsp \
+  ${TOPDIR}/../layers/meta-zcu106-hsm-bsp \
   ${TOPDIR}/../layers/meta-zcu106-hsm \
   "
 EOF_BBL
@@ -41,11 +42,7 @@ EOF_BBL
 cat << 'EOF_AUTO' > "${BUILD_DIR}/conf/auto.conf"
 # Managed by scripts/init-build.sh (safe to regenerate).
 MACHINE = "zynqmp-zcu106-hsm-multidomain"
-DISTRO = "poky"
-DISTRO_FEATURES:append = " openamp"
-ENABLE_OPENAMP_DTSI = "2"
-PREFERRED_PROVIDER_openamp-fw-echo-testd = "openamp-fw-echo-testd-freertos"
-EXTRA_IMAGE_FEATURES = ""
+DISTRO = "zcu106-hsm"
 
 # Persistent download and shared-state caches
 DL_DIR ?= "${TOPDIR}/../downloads"
@@ -57,7 +54,7 @@ PARALLEL_MAKE ?= "-j ${@oe.utils.cpu_count(at_most=16)}"
 BB_HASHSERVE ?= "auto"
 BB_SIGNATURE_HANDLER ?= "OEEquivHash"
 INHERIT += "rm_work"
-RM_WORK_EXCLUDE += "zcu106-hsm-image zcu106-hsm-image-dev open-amp-xlnx-echo-freertos qemu-helper-native"
+RM_WORK_EXCLUDE += "zcu106-hsm-image zcu106-hsm-image-dev qemu-helper-native"
 
 # Required Xilinx license and layer sanity checks
 LICENSE_FLAGS_ACCEPTED += "xilinx"
@@ -70,5 +67,9 @@ PACKAGECONFIG:remove:pn-qemu-xilinx-system-native = "virglrenderer epoxy"
 PACKAGECONFIG:remove:pn-qemu-xilinx-native = "virglrenderer epoxy sdl"
 PACKAGECONFIG:remove:pn-qemu-system-native = "virglrenderer epoxy sdl"
 EOF_AUTO
+
+# shellcheck disable=SC1091
+source "${PROJECT_DIR}/scripts/lib/oe-env.sh"
+zcu106_ensure_hsm_keys "${PROJECT_DIR}"
 
 echo "Build environment initialized in ${BUILD_DIR} (auto.conf + bblayers.conf)."

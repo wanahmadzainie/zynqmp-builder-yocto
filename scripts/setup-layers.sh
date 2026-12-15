@@ -15,7 +15,22 @@ clone_pinned() {
     local with_submodules="${4:-no}"
 
     if [ -d "${dir}/.git" ]; then
-        echo "Layer '${dir}' already exists ($(git -C "${dir}" rev-parse --short=12 HEAD)), skipping."
+        local cur_sha
+        cur_sha="$(git -C "${dir}" rev-parse HEAD)"
+        if [ "${cur_sha}" = "${sha}" ]; then
+            echo "Layer '${dir}' already at pinned commit ${cur_sha:0:12}, skipping."
+            return 0
+        fi
+        if [ -n "$(git -C "${dir}" status --porcelain)" ]; then
+            echo "Warning: '${dir}' is at ${cur_sha:0:12} (expected ${sha:0:12}) with local changes; leaving untouched." >&2
+            return 0
+        fi
+        echo "Updating '${dir}' from ${cur_sha:0:12} to pinned ${sha:0:12}..."
+        git -C "${dir}" fetch --depth 1 origin "${sha}"
+        git -C "${dir}" checkout -B "${BRANCH}" "${sha}"
+        if [ "${with_submodules}" = "yes" ]; then
+            git -C "${dir}" submodule update --init --recursive --depth 1
+        fi
         return 0
     fi
 
