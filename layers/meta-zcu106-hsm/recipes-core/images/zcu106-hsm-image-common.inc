@@ -12,3 +12,5 @@ IMAGE_INSTALL += " \
 
 TOOLCHAIN_HOST_TASK:append = " nativesdk-ninja"
 TOOLCHAIN_TARGET_TASK:append = " openssl-dev"
+
+IMAGE_FSTYPES += "wic.bmap"
