@@ -10,7 +10,8 @@
  *      QEMU (xmpu_setup_postw -> xmpu_flush) activate regions atomically.
  *   2. LPD XPPU: preserves POR hardware predefined M00..M07 slots, disables
  *      unused M08..M18, sets M19=ANY, isolates UART1/TTC3/IPI1 to RPU0+PMU,
- *      IPI0 to APU+PMU, and LPD_XPPU/SINK control apertures to PMU-only.
+ *      IPI0 to APU+PMU, and LPD_XPPU (152), LPD_XPPU_SINK (156), and
+ *      OCM_XMPU_CFG (167) control apertures to PMU-only.
  *      On silicon (CSU_VERSION.PLATFORM != 0x3) LPD_XPPU.CTRL.ENABLE is set;
  *      on QEMU (CSU_VERSION.PLATFORM == 0x3) the permission tables are still
  *      populated, while CTRL.ENABLE stays bypassed because upstream QEMU
@@ -195,6 +196,7 @@ static inline bool hsm_xpu_lock_all(void)
 
     hsm_xpu_write32(HSM_LPD_XPPU_APER_BASE + (152U * 4U), HSM_XPPU_PERM_PMU_ONLY_NS);
     hsm_xpu_write32(HSM_LPD_XPPU_APER_BASE + (156U * 4U), HSM_XPPU_PERM_PMU_ONLY_NS);
+    hsm_xpu_write32(HSM_LPD_XPPU_APER_BASE + (167U * 4U), HSM_XPPU_PERM_PMU_ONLY_NS);
     if (!is_qemu) {
         hsm_xpu_write32(HSM_LPD_XPPU_CTRL, 0x00000001U);
     }
