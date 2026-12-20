@@ -197,11 +197,15 @@ bitbake -p
 
 ### Step 5: Boot and Verify on Multi-Arch QEMU
 
-Launch interactive QEMU inside the container:
+Launch interactive QEMU inside the container (optionally capturing R5F0's isolated `UART1` output to `/tmp/r5-uart1.log`):
 
 ```bash
 /workdir/scripts/run-qemu.sh
+# Or with R5F0 UART1 console captured to a log file:
+/workdir/scripts/run-qemu.sh zcu106-hsm-image-dev 'qemuparams=-serial mon:stdio -serial file:/tmp/r5-uart1.log'
 ```
+
+*(Note: in this OpenAMP baseline, QEMU starts PMU + A53 Linux while R5F0 remains `offline` until Linux `remoteproc0` boots `/lib/firmware/image_echo_test`. Both `zcu106-hsm-image` and `zcu106-hsm-image-dev` also emit `.wic.bmap` files alongside `.wic.qemu-sd` for fast `bmaptool` ZCU106 SD card flashing.)*
 
 Or run the raw Yocto command:
 
@@ -216,22 +220,21 @@ Inside the ZCU106 Linux guest (`login: root`, no password):
 uname -a
 nproc
 ls -l /lib/firmware/image_echo_test
-r5-freertos-demo
+r5-freertos-demo | tail -n 15   # concise output (echo_test -n 5 logs ~9,500 lines if unfiltered)
 ```
 
 Expected result:
-- `remoteproc0` boots `/lib/firmware/image_echo_test` (`FreeRTOS Version: 10.6.1`, `openamp lib version: 1.9.0`, `libmetal lib version: 1.9.1`).
-- `echo_test -n 5` completes Rounds 0–4 with `Error count = 0`.
+- `remoteproc0` boots `/lib/firmware/image_echo_test` (`R5F0 state: running`), `echo_test -n 5` completes Rounds 0–4 with `Error count = 0`, and R5F0 prints `FreeRTOS Version: 10.6.1`, `openamp lib version: 1.9.0`, and `libmetal lib version: 1.9.1` on `UART1` (`/tmp/r5-uart1.log` when passed via `qemuparams`).
 - Press `Ctrl+A` then `X` to exit QEMU.
 
-Run the automated end-to-end QEMU smoke tests:
+Run the automated end-to-end QEMU smoke and layer checks:
 
 ```bash
-python3 /workdir/scripts/verify-qemu.py                     # dev image + RPMsg echo test
-python3 /workdir/scripts/verify-qemu.py zcu106-hsm-image    # prod dm-verity + hardening checks
-python3 /workdir/scripts/verify-qemu.py --all --negative-tamper # verify dev, prod & tamper fail-closed
-/workdir/scripts/check-layers.sh --quick                      # syntax + bitbake -p + Bootgen/FIT check
-/workdir/scripts/check-layers.sh                              # full yocto-check-layer + Bootgen/FIT check
+python3 /workdir/scripts/verify-qemu.py                          # dev image + RPMsg echo test
+python3 /workdir/scripts/verify-qemu.py zcu106-hsm-image         # prod dm-verity + hardening checks
+python3 /workdir/scripts/verify-qemu.py --all --negative-tamper  # dev, prod, FIT + dm-verity tamper checks
+/workdir/scripts/check-layers.sh --quick --require-artifacts     # syntax, bitbake -p, and Bootgen/FIT sign checks
+/workdir/scripts/check-layers.sh                                 # full yocto-check-layer + Bootgen/FIT checks
 ```
 
 SSH into the running QEMU Linux guest from the host machine:
@@ -264,7 +267,7 @@ Two image recipes are provided in `layers/meta-zcu106-hsm/recipes-core/images/`:
    - *QEMU note:* `qemu-system-amd-fpga-multiarch` extracts ELF partitions from `boot.bin` via `ZynqmpBootImageLoader` without running the CSU BootROM/FSBL, so `Secure Boot: not authenticated` appears in QEMU serial output even when `boot.bin` passes `bootgen -verify`.
 3. **U-Boot Verified Boot & Single-Image `image.ub` (`layers/meta-zcu106-hsm-bsp/recipes-bsp/u-boot/u-boot-xlnx_%.bbappend`, `layers/meta-zcu106-hsm/classes/hsm-fitimage.bbclass`)**:
    - `CONFIG_OF_SEPARATE=y` (`# CONFIG_OF_BOARD is not set`) forces U-Boot to use its embedded `u-boot.dtb` carrying the `/signature/key-fit` (`required = "conf"`) RSA-4096 public key inside `u-boot.elf`, while `# CONFIG_DISTRO_DEFAULTS`, `# CONFIG_BOOTSTD`, `# CONFIG_EFI_LOADER`, `# CONFIG_LEGACY_IMAGE_FORMAT`, `# CONFIG_CMD_BOOTI`, `# CONFIG_USB`/`SATA`/`SCSI`/`AHCI`, `# CONFIG_ZYNQ_GEM`, `# CONFIG_CMD_NET`/`MEMORY`/`LOADB`/`LOADS`, `CONFIG_ENV_IS_NOWHERE=y`, `CONFIG_BOOTDELAY=-2`, and `UBOOT_BOOT_SCRIPT = ""` lock down the boot path to `mmc 0:1 /image.ub` (fallback `mmc 1:1 /image.ub`).
-   - `hsm-fitimage.bbclass` deterministically `gzip`-compresses the Linux kernel (`mtime=0`, `~11 MB` `image.ub`) and signs per-image FIT images with deterministic `PARTUUID=<SOURCE_DATE_EPOCH>-02` `dm-verity` `bootargs` (`dm-mod.waitfor=PARTUUID=...`, `dm-mod.create="vroot..."`, `oops=panic`) for `zcu106-hsm-image` (and clean rootfs `bootargs` for `zcu106-hsm-image-dev`), pruning `/boot/*` from ext4 so the `128 MiB` Partition 1 carries only `boot.bin` and `image.ub`.
+   - `hsm-fitimage.bbclass` deterministically `gzip`-compresses the Linux kernel (`mtime=0`, `~9.1 MB` `image.ub`) and signs per-image FIT images with deterministic `PARTUUID=<SOURCE_DATE_EPOCH>-02` `dm-verity` `bootargs` (`dm-mod.waitfor=PARTUUID=...`, `dm-mod.create="vroot..."`, `oops=panic`) for `zcu106-hsm-image` (and clean rootfs `bootargs` for `zcu106-hsm-image-dev`), pruning `/boot/*` from ext4 so the `128 MiB` Partition 1 carries only `boot.bin` and `image.ub`.
    - Linux kernel configuration uses `hsm-kmeta` `.scc`/`.cfg` fragments (`layers/meta-zcu106-hsm/recipes-kernel/linux/files/hsm-kmeta/`): `hsm-hardening.scc` (including `CONFIG_PANIC_TIMEOUT=5` and `# CONFIG_COREDUMP`/`ELF_CORE`), `hsm-dm-verity.scc`, and `hsm-headless.scc` (`# CONFIG_ATA`, `# CONFIG_USB_SUPPORT`, `# CONFIG_MEDIA_SUPPORT`, `# CONFIG_DRM`, `# CONFIG_SOUND`, `# CONFIG_BTRFS_FS`, `# CONFIG_NFS_FS`); `VERITY_SALT` is exposed via `BB_ENV_PASSTHROUGH_ADDITIONS` for per-release override, and `zcu106-hsm-image` restricts `/etc/network/interfaces` to loopback (`lo`) only.
 4. **Shared XMPU/XPPU Firewalls & Split `.pqc_enclave` (`layers/meta-zcu106-hsm-bsp/recipes-bsp/hsm-xpu-policy/files/hsm_xpu_policy.h`)**:
    - `rproc0@a000000` (`16 MiB`) is split in `r5f0-openamp-lscript.ld` into `0x0a000000..0x0a7fffff` (`8 MiB` loadable ELF segments) and `0x0a800000..0x0affffff` (`8 MiB` `.pqc_enclave` `NOLOAD`, exporting `__pqc_enclave_start__` / `__pqc_enclave_end__`).
