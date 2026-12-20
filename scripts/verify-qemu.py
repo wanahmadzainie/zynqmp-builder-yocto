@@ -178,7 +178,7 @@ def verify_prod(timeout_s=240):
     return ok
 
 
-def verify_negative_tamper(timeout_s=120):
+def _run_tampered_prod_qemu(mutate_fn, on_chunk, timeout_s=150):
     deploy_dir = os.path.join(
         PROJECT_DIR, "build", "tmp", "deploy", "images", "zynqmp-zcu106-hsm-multidomain"
     )
@@ -190,7 +190,7 @@ def verify_negative_tamper(timeout_s=120):
     )
     if not os.path.isfile(wic_src) or not os.path.isfile(qb_src):
         print(f"Missing prod wic/qemuboot artifacts in {deploy_dir}", file=sys.stderr)
-        return False
+        return False, ""
 
     tmp_dir = tempfile.mkdtemp(prefix="hsm-tamper-")
     try:
@@ -201,23 +201,8 @@ def verify_negative_tamper(timeout_s=120):
 
         wic_dst = os.path.join(tmp_dir, "zcu106-hsm-image-tampered.rootfs.wic.qemu-sd")
         qb_dst = os.path.join(tmp_dir, "zcu106-hsm-image-tampered.rootfs.qemuboot.conf")
-        fit_tmp = os.path.join(tmp_dir, "image.ub")
         shutil.copyfile(os.path.realpath(wic_src), wic_dst)
-
-        with open(wic_dst, "rb") as f:
-            mbr = f.read(512)
-        p1_lba = struct.unpack_from("<I", mbr, 446 + 8)[0]
-        p1_spec = f"{wic_dst}@@{p1_lba * 512}"
-
-        subprocess.run(["mcopy", "-i", p1_spec, "::image.ub", fit_tmp], check=True)
-        with open(fit_tmp, "r+b") as f:
-            # Mutate 1 byte inside kernel-1 payload so FIT hash/signature fails
-            off = min(4096, os.fstat(f.fileno()).st_size - 1)
-            f.seek(off)
-            b = f.read(1)
-            f.seek(off)
-            f.write(bytes([b[0] ^ 0xFF]))
-        subprocess.run(["mcopy", "-o", "-i", p1_spec, fit_tmp, "::image.ub"], check=True)
+        mutate_fn(tmp_dir, wic_dst)
 
         lines = []
         with open(qb_src, "r", encoding="utf-8") as f:
@@ -236,29 +221,78 @@ def verify_negative_tamper(timeout_s=120):
         with open(qb_dst, "w", encoding="utf-8") as f:
             f.writelines(lines)
 
-        def on_chunk(master_fd, text):
-            if "ERROR: Verified FIT boot failed" in text:
-                time.sleep(0.3)
-                os.write(master_fd, b"\x01x")
-                return True, True
-            if "Starting kernel" in text:
-                time.sleep(0.3)
-                os.write(master_fd, b"\x01x")
-                return True, False
-            return False, False
-
-        rejected, log = _run_qemu_pty(qb_dst, on_chunk, timeout_s=timeout_s)
-        checks = {
-            "uboot_of_separate": "devicetree: separate" in log,
-            "tampered_fit_rejected": rejected and ("Bad Data Hash" in log or "Bad Data" in log or "ERROR: Verified FIT boot failed" in log),
-            "kernel_not_started": "Starting kernel" not in log,
-        }
-        print("\n=== ZCU106 Negative FIT Tamper Checks:", checks, "===")
-        ok = all(checks.values())
-        print("=== ZCU106 Negative Tamper Verification:", "PASSED ===" if ok else "FAILED ===")
-        return ok
+        return _run_qemu_pty(qb_dst, on_chunk, timeout_s=timeout_s)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def verify_negative_tamper(timeout_s=150):
+    def _flip_file_byte(path, offset):
+        with open(path, "r+b") as f:
+            f.seek(offset)
+            b = f.read(1)
+            f.seek(offset)
+            f.write(bytes([b[0] ^ 0xFF]))
+
+    def mutate_fit(tmp_dir, wic_dst):
+        with open(wic_dst, "rb") as f:
+            mbr = f.read(512)
+        p1_lba = struct.unpack_from("<I", mbr, 446 + 8)[0]
+        p1_spec = f"{wic_dst}@@{p1_lba * 512}"
+        fit_tmp = os.path.join(tmp_dir, "image.ub")
+        subprocess.run(["mcopy", "-i", p1_spec, "::image.ub", fit_tmp], check=True)
+        off = min(4096, os.path.getsize(fit_tmp) - 1)
+        _flip_file_byte(fit_tmp, off)
+        subprocess.run(["mcopy", "-o", "-i", p1_spec, fit_tmp, "::image.ub"], check=True)
+
+    def on_fit_chunk(master_fd, text):
+        if "ERROR: Verified FIT boot failed" in text:
+            time.sleep(0.3)
+            os.write(master_fd, b"\x01x")
+            return True, True
+        if "Starting kernel" in text:
+            time.sleep(0.3)
+            os.write(master_fd, b"\x01x")
+            return True, False
+        return False, False
+
+    fit_rejected, fit_log = _run_tampered_prod_qemu(mutate_fit, on_fit_chunk, timeout_s=timeout_s)
+    fit_checks = {
+        "uboot_of_separate": "devicetree: separate" in fit_log,
+        "tampered_fit_rejected": fit_rejected and ("Bad Data Hash" in fit_log or "ERROR: Verified FIT boot failed" in fit_log),
+        "kernel_not_started": "Starting kernel" not in fit_log,
+    }
+    print("\n=== ZCU106 Negative FIT Tamper Checks:", fit_checks, "===")
+
+    def mutate_verity(_tmp_dir, wic_dst):
+        with open(wic_dst, "rb") as f:
+            mbr = f.read(512)
+        # MBR entry 1 (Partition 2) sits at offset 446 + 16; flip ext4 block 0 byte
+        p2_lba = struct.unpack_from("<I", mbr, 446 + 16 + 8)[0]
+        _flip_file_byte(wic_dst, (p2_lba * 512) + 1024)
+
+    def on_verity_chunk(master_fd, text):
+        if "Kernel panic - not syncing:" in text:
+            time.sleep(0.3)
+            os.write(master_fd, b"\x01x")
+            return True, True
+        if "login:" in text[-200:]:
+            time.sleep(0.3)
+            os.write(master_fd, b"\x01x")
+            return True, False
+        return False, False
+
+    verity_panicked, verity_log = _run_tampered_prod_qemu(mutate_verity, on_verity_chunk, timeout_s=timeout_s)
+    verity_checks = {
+        "fit_rsa4096_ok": "sha256,rsa4096:fit+ OK" in verity_log,
+        "verity_corruption_detected": "corrupted" in verity_log and "device-mapper: verity:" in verity_log,
+        "kernel_panicked": verity_panicked and "Kernel panic - not syncing:" in verity_log,
+        "rootfs_login_blocked": "login:" not in verity_log,
+    }
+    print("\n=== ZCU106 Negative dm-verity Tamper Checks:", verity_checks, "===")
+    ok = all(fit_checks.values()) and all(verity_checks.values())
+    print("=== ZCU106 Negative Tamper Verification:", "PASSED ===" if ok else "FAILED ===")
+    return ok
 
 
 def main():

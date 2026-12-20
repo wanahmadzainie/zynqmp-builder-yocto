@@ -6,12 +6,17 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${PROJECT_DIR}/scripts/lib/oe-env.sh"
 
 QUICK=0
-if [ "${1:-}" = "--quick" ]; then
-    QUICK=1
-elif [ "$#" -gt 0 ]; then
-    echo "Usage: $0 [--quick]" >&2
-    exit 2
-fi
+REQUIRE_ARTIFACTS=0
+for arg in "$@"; do
+    case "${arg}" in
+        --quick) QUICK=1 ;;
+        --require-artifacts) REQUIRE_ARTIFACTS=1 ;;
+        *)
+            echo "Usage: $0 [--quick] [--require-artifacts]" >&2
+            exit 2
+            ;;
+    esac
+done
 
 zcu106_init_oe_env "${PROJECT_DIR}"
 
@@ -85,16 +90,30 @@ BOOTGEN="$(find "${BUILD_DIR}/tmp/work" -name bootgen \( -type f -o -type l \) 2
 if [ -f "${BOOTBIN}" ] && [ -x "${BOOTGEN}" ]; then
     echo "Verifying signed BOOT.bin via bootgen..."
     "${BOOTGEN}" -arch zynqmp -verify "${BOOTBIN}"
+elif [ "${REQUIRE_ARTIFACTS}" -eq 1 ]; then
+    echo "Error: missing boot.bin or bootgen for --require-artifacts." >&2
+    exit 1
+else
+    echo "SKIP: bootgen -verify (missing boot.bin or bootgen in ${BUILD_DIR})."
 fi
 
 FIT_CHECK="$(find "${BUILD_DIR}/tmp/work" -name fit_check_sign \( -type f -o -type l \) 2>/dev/null | head -n 1 || true)"
 UBOOT_DTB="${DEPLOY_DIR}/u-boot.dtb"
+FIT_VERIFIED=0
 if [ -f "${UBOOT_DTB}" ] && [ -x "${FIT_CHECK}" ]; then
     for fit in "${DEPLOY_DIR}"/zcu106-hsm-image*.image.ub; do
         [ -f "${fit}" ] || continue
         echo "Verifying FIT signature on $(basename "${fit}")..."
         "${FIT_CHECK}" -f "${fit}" -k "${UBOOT_DTB}"
+        FIT_VERIFIED=$((FIT_VERIFIED + 1))
     done
+fi
+if [ "${FIT_VERIFIED}" -eq 0 ]; then
+    if [ "${REQUIRE_ARTIFACTS}" -eq 1 ]; then
+        echo "Error: missing u-boot.dtb, fit_check_sign, or image.ub for --require-artifacts." >&2
+        exit 1
+    fi
+    echo "SKIP: fit_check_sign (missing u-boot.dtb, fit_check_sign, or image.ub in ${BUILD_DIR})."
 fi
 
 echo "ALL LAYER AND SYNTAX CHECKS PASSED."
