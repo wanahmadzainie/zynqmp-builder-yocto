@@ -34,6 +34,7 @@
                  <0xff010000 &uart1 0xff010000 0x10000>,
                  <0x0 &psu_r5_0_atcm 0x0 0x10000>,
                  <0x20000 &psu_r5_0_btcm 0x20000 0x10000>,
+                 <0x0 &psu_r5_tcm_ram_0 0x0 0x40000>,
                  <0xf9000000 &gic_r5 0xf9000000 0x10000>;
                 #ranges-address-cells = <0x1>;
                 #ranges-size-cells = <0x1>;
@@ -591,6 +592,16 @@
                         };
                 };
 
+                psu_r5_tcm_ram_0: psu_r5_tcm_ram@0 {
+                        phandle = <0x7c>;
+                        compatible = "xlnx,psu-r5-tcm-ram-1.0";
+                        status = "okay";
+                        power-domains = <&zynqmp_firmware 0xf>;
+                        xlnx,ip-name = "psu_r5_tcm_ram";
+                        reg = <0x0 0x0 0x0 0x40000>;
+                        xlnx,name = "psu_r5_tcm_ram_0";
+                };
+
                 psu_r5_0_btcm: psu_r5_0_btcm@20000 {
                         phandle = <0x7b>;
                         xlnx,power-domain = <0x12>;
@@ -742,7 +753,7 @@
                         compatible = "openamp,domain-v1";
                         sram = <0x0 0xa000000 0x0 0x1000000 0x0 0xbeef 0x0 0x10000>;
                         reserved-memory = <0x143 0x144 0x145 0x146>;
-                        cpus = <&cpus_r5_0 0x1 0x80000000>;
+                        cpus = <&cpus_r5_0 0x1 0xc0000000>;
                         os,type = "freertos";
                         memory = <0x0 0xa000000 0x0 0x1000000>;
                         access = <&uart1 0x0>,
@@ -750,11 +761,12 @@
                          <&ipi1 0x0>,
                          <&gic_r5 0x0>,
                          <&psu_r5_0_atcm 0x0>,
-                         <&psu_r5_0_btcm 0x0>;
+                         <&psu_r5_0_btcm 0x0>,
+                         <&psu_r5_tcm_ram_0 0x0>;
                         rpu_pd_val = <0x7e 0x7>;
-                        cpu_config_str = "split";
+                        cpu_config_str = "lockstep";
                         core_num = "0";
-                        access-json = "[{\"dev\": \"serial@ff010000\"}, {\"dev\": \"timer@ff140000\"}, {\"dev\": \"ipi@ff310000\"}, {\"dev\": \"interrupt-controller@f9000000\"}, {\"dev\": \"psu_r5_0_atcm@0\"}, {\"dev\": \"psu_r5_0_btcm@20000\"}]";
+                        access-json = "[{\"dev\": \"serial@ff010000\"}, {\"dev\": \"timer@ff140000\"}, {\"dev\": \"ipi@ff310000\"}, {\"dev\": \"interrupt-controller@f9000000\"}, {\"dev\": \"psu_r5_0_atcm@0\"}, {\"dev\": \"psu_r5_0_btcm@20000\"}, {\"dev\": \"psu_r5_tcm_ram@0\"}]";
 
                         chosen {
                                 stdout-path = "serial1:115200n8";
@@ -892,6 +904,7 @@
                 ipi_1_to_ipi_4 = "/axi/ipi@ff310000/child@ff331000";
                 ipi_1_to_ipi_5 = "/axi/ipi@ff310000/child@ff332000";
                 ipi_1_to_ipi_6 = "/axi/ipi@ff310000/child@ff333000";
+                psu_r5_tcm_ram_0 = "/axi/psu_r5_tcm_ram@0";
                 psu_r5_0_btcm = "/axi/psu_r5_0_btcm@20000";
                 psu_r5_0_atcm = "/axi/psu_r5_0_atcm@0";
                 amba_xppu = "/indirect-bus@1";

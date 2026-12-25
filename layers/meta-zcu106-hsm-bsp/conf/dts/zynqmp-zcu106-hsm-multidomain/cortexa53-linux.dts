@@ -3510,9 +3510,9 @@
                         memory = <0x0 0xa000000 0x0 0x1000000>;
                         access = <&uart1 0x0>;
                         rpu_pd_val = <0x7e 0x7 0x7e 0xf 0x7e 0x10>;
-                        cpu_config_str = "split";
+                        cpu_config_str = "lockstep";
                         core_num = "0";
-                        access-json = "[{\"dev\": \"serial@ff010000\"}, {\"dev\": \"timer@ff140000\"}, {\"dev\": \"ipi@ff310000\"}, {\"dev\": \"interrupt-controller@f9000000\"}, {\"dev\": \"psu_r5_0_atcm@0\"}, {\"dev\": \"psu_r5_0_btcm@20000\"}]";
+                        access-json = "[{\"dev\": \"serial@ff010000\"}, {\"dev\": \"timer@ff140000\"}, {\"dev\": \"ipi@ff310000\"}, {\"dev\": \"interrupt-controller@f9000000\"}, {\"dev\": \"psu_r5_0_atcm@0\"}, {\"dev\": \"psu_r5_0_btcm@20000\"}, {\"dev\": \"psu_r5_tcm_ram@0\"}]";
 
                         chosen {
                                 stdout-path = "serial1:115200n8";
@@ -3584,17 +3584,19 @@
                 compatible = "xlnx,zynqmp-r5fss";
                 #address-cells = <0x2>;
                 #size-cells = <0x2>;
-                xlnx,cluster-mode = <0x0>;
-                ranges = <0x0 0x0 0x0 0xffe00000 0x0 0x10000 0x0 0x20000 0x0 0xffe20000 0x0 0x10000>;
-                xlnx,tcm-mode = <0x0>;
+                xlnx,cluster-mode = <0x1>;
+                ranges = <0x0 0x0 0x0 0xffe00000 0x0 0x10000 0x0 0x20000 0x0 0xffe20000 0x0 0x10000 0x0 0x10000 0x0 0xffe10000 0x0 0x10000 0x0 0x30000 0x0 0xffe30000 0x0 0x10000>;
+                xlnx,tcm-mode = <0x1>;
 
                 r5f@0 {
                         compatible = "xlnx,zynqmp-r5f";
                         power-domains = <&zynqmp_firmware 0x7>,
                          <&zynqmp_firmware 0xf>,
-                         <&zynqmp_firmware 0x10>;
-                        reg = <0x0 0x0 0x0 0x10000 0x0 0x20000 0x0 0x10000>;
-                        reg-names = "atcm0", "btcm0";
+                         <&zynqmp_firmware 0x10>,
+                         <&zynqmp_firmware 0x11>,
+                         <&zynqmp_firmware 0x12>;
+                        reg = <0x0 0x0 0x0 0x10000 0x0 0x20000 0x0 0x10000 0x0 0x10000 0x0 0x10000 0x0 0x30000 0x0 0x10000>;
+                        reg-names = "atcm0", "btcm0", "atcm1", "btcm1";
                         memory-region = <&rproc0>,
                          <&vdev0buffer>,
                          <&vdev0vring0>,

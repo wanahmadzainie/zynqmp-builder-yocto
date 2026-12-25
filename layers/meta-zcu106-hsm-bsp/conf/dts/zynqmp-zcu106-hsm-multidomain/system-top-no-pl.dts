@@ -5796,7 +5796,7 @@
                         compatible = "openamp,domain-v1";
                         sram = <0x0 0xa000000 0x0 0x1000000 0x0 0xbeef 0x0 0x10000>;
                         reserved-memory = <0x143 0x144 0x145 0x146>;
-                        cpus = <&cpus_r5_0 0x1 0x80000000>;
+                        cpus = <&cpus_r5_0 0x1 0xc0000000>;
                         os,type = "freertos";
                         memory = <0x0 0xa000000 0x0 0x1000000>;
                         access = <&uart1 0x0>,
@@ -5804,11 +5804,12 @@
                          <&ipi1 0x0>,
                          <&gic_r5 0x0>,
                          <&psu_r5_0_atcm 0x0>,
-                         <&psu_r5_0_btcm 0x0>;
+                         <&psu_r5_0_btcm 0x0>,
+                         <&psu_r5_tcm_ram_0 0x0>;
                         rpu_pd_val = <0x7e 0x7>;
-                        cpu_config_str = "split";
+                        cpu_config_str = "lockstep";
                         core_num = "0";
-                        access-json = "[{\"dev\": \"serial@ff010000\"}, {\"dev\": \"timer@ff140000\"}, {\"dev\": \"ipi@ff310000\"}, {\"dev\": \"interrupt-controller@f9000000\"}, {\"dev\": \"psu_r5_0_atcm@0\"}, {\"dev\": \"psu_r5_0_btcm@20000\"}]";
+                        access-json = "[{\"dev\": \"serial@ff010000\"}, {\"dev\": \"timer@ff140000\"}, {\"dev\": \"ipi@ff310000\"}, {\"dev\": \"interrupt-controller@f9000000\"}, {\"dev\": \"psu_r5_0_atcm@0\"}, {\"dev\": \"psu_r5_0_btcm@20000\"}, {\"dev\": \"psu_r5_tcm_ram@0\"}]";
 
                         chosen {
                                 stdout-path = "serial1:115200n8";
