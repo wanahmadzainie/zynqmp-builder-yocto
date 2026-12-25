@@ -3,6 +3,18 @@ set -euo pipefail
 
 USER_ID="${HOST_UID:-1000}"
 GROUP_ID="${HOST_GID:-1000}"
+
+if ! [[ "${USER_ID}" =~ ^[0-9]+$ ]] || ! [[ "${GROUP_ID}" =~ ^[0-9]+$ ]]; then
+    echo "Error: HOST_UID ('${USER_ID}') and HOST_GID ('${GROUP_ID}') must be numeric." >&2
+    exit 1
+fi
+
+if [ "${USER_ID}" -eq 0 ] || [ "${GROUP_ID}" -eq 0 ]; then
+    echo "Warning: HOST_UID/HOST_GID=0 is not supported for non-root BitBake user 'yocto'; keeping UID/GID 1000." >&2
+    USER_ID=1000
+    GROUP_ID=1000
+fi
+
 CUR_UID="$(id -u yocto)"
 CUR_GID="$(id -g yocto)"
 

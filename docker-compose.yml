@@ -12,11 +12,13 @@ services:
     environment:
       - HOST_UID=${HOST_UID:-1000}
       - HOST_GID=${HOST_GID:-1000}
+    # Required on Ubuntu 24.04 hosts so BitBake user namespaces / pseudo work inside container
     security_opt:
       - apparmor:unconfined
     volumes:
       - ./:/workdir
     ports:
-      - "${QEMU_SSH_PORT:-22222}:2222"   # SSH to ZCU106 Linux (A53) inside QEMU
-      - "${QEMU_GDB_PORT:-22345}:2345"   # GDB server / QEMU gdbstub
-      - "${QEMU_TCF_PORT:-21534}:1534"   # TCF agent
+      # Bind to loopback by default; override QEMU_BIND_ADDR=0.0.0.0 only if LAN access is desired
+      - "${QEMU_BIND_ADDR:-127.0.0.1}:${QEMU_SSH_PORT:-22222}:2222"   # SSH to ZCU106 Linux (A53) inside QEMU
+      - "${QEMU_BIND_ADDR:-127.0.0.1}:${QEMU_GDB_PORT:-22345}:2345"   # GDB server / QEMU gdbstub
+      - "${QEMU_BIND_ADDR:-127.0.0.1}:${QEMU_TCF_PORT:-21534}:1534"   # TCF agent

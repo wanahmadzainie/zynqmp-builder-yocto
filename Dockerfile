@@ -8,11 +8,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chrpath socat cpio python3 python3-pexpect \
     xz-utils debianutils iputils-ping python3-git python3-jinja2 \
     python3-subunit python3-yaml zstd lz4 file locales \
-    libncurses6 libtinfo6 libncurses-dev libstdc++6 zlib1g libssl-dev \
+    libncurses-dev libssl-dev \
     libglib2.0-dev libpixman-1-dev libslirp-dev \
     device-tree-compiler bc bison flex pkg-config \
-    parted mtools dosfstools \
-    ca-certificates curl gosu tmux tree \
+    parted mtools dosfstools bmap-tools \
+    ca-certificates curl gosu shellcheck tmux tree \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/* \
     && (userdel -r ubuntu 2>/dev/null || userdel ubuntu || true) \
@@ -22,8 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV LANG=en_US.UTF-8
 ENV LC_ALL=en_US.UTF-8
 
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
 WORKDIR /workdir
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
