@@ -7,7 +7,8 @@ source "${PROJECT_DIR}/scripts/lib/oe-env.sh"
 zcu106_init_oe_env "${PROJECT_DIR}"
 
 LINUX_IMAGE="${1:-zcu106-hsm-image}"
-echo "Building A53 Linux SDK (${LINUX_IMAGE}) and R5F0 FreeRTOS SDK..."
+EARLY_BOOT="${HSM_R5_EARLY_BOOT:-default(1)}"
+echo "Building A53 Linux SDK (${LINUX_IMAGE}) and R5F0 FreeRTOS SDK (HSM_R5_EARLY_BOOT=${EARLY_BOOT})..."
 bitbake "${LINUX_IMAGE}" -c populate_sdk
 bitbake mc:zynqmp-zcu106-hsm-multidomain-cortexr5-0-freertos:zcu106-hsm-r5-freertos-sdk
 

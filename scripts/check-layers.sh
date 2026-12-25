@@ -22,6 +22,7 @@ zcu106_init_oe_env "${PROJECT_DIR}"
 
 echo "Checking shell/Python script syntax..."
 bash -n "${PROJECT_DIR}/scripts/"*.sh "${PROJECT_DIR}/scripts/lib/"*.sh
+sh -n "${PROJECT_DIR}/layers/meta-zcu106-hsm/recipes-core/r5-demo-scripts/files/r5-freertos-demo.sh"
 python3 -m py_compile "${PROJECT_DIR}/scripts/"*.py
 
 if [ "${QUICK}" -eq 1 ]; then

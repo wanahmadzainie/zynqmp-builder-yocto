@@ -28,10 +28,13 @@ def _boot_security_checks(log):
     }
 
 
-def _run_qemu_pty(image, on_chunk, timeout_s=240):
+def _run_qemu_pty(image, on_chunk, timeout_s=240, extra_args=None):
     master_fd, slave_fd = pty.openpty()
+    cmd = [RUN_QEMU, image]
+    if extra_args:
+        cmd.extend(extra_args)
     proc = subprocess.Popen(
-        [RUN_QEMU, image],
+        cmd,
         stdin=slave_fd,
         stdout=slave_fd,
         stderr=slave_fd,
@@ -87,7 +90,44 @@ def _run_qemu_pty(image, on_chunk, timeout_s=240):
     return passed, buf.decode("utf-8", errors="replace")
 
 
-def verify_dev(timeout_s=240):
+def _run_qemu_with_r5_uart1(image, on_chunk, timeout_s=240):
+    fd, r5_uart1_log = tempfile.mkstemp(prefix="hsm-r5-uart1-", suffix=".log")
+    os.close(fd)
+    r5_log = ""
+    try:
+        passed, log = _run_qemu_pty(
+            image,
+            on_chunk,
+            timeout_s=timeout_s,
+            extra_args=[f"qemuparams=-serial mon:stdio -serial file:{r5_uart1_log}"],
+        )
+        if os.path.isfile(r5_uart1_log):
+            with open(r5_uart1_log, "r", encoding="utf-8", errors="replace") as f:
+                r5_log = f.read()
+    finally:
+        try:
+            os.unlink(r5_uart1_log)
+        except OSError:
+            pass
+    return passed, log, r5_log
+
+
+def _resolve_r5_mode(expect_r5_mode, log):
+    if expect_r5_mode != "auto":
+        return expect_r5_mode
+    env_early = os.environ.get("HSM_R5_EARLY_BOOT")
+    if env_early == "1":
+        return "early-boot"
+    if env_early == "0":
+        return "remoteproc"
+    if env_early not in (None, ""):
+        raise SystemExit(f"Invalid HSM_R5_EARLY_BOOT='{env_early}'; expected '0' or '1'")
+    if "0x0a100000..0x0affffff" in log:
+        return "early-boot"
+    return "remoteproc"
+
+
+def verify_dev(timeout_s=240, expect_r5_mode="auto"):
     state = {"logged_in": False, "demo_started": False}
 
     def on_chunk(master_fd, text):
@@ -103,8 +143,16 @@ def verify_dev(timeout_s=240):
             state["demo_started"] = True
             time.sleep(0.5)
             cmd = (
-                b"uname -a && nproc && ls -l /lib/firmware/image_echo_test && "
-                b"r5-freertos-demo; echo DEMO_EXIT=$?\n"
+                b"uname -a && nproc && "
+                b"(test -e /lib/firmware/image_echo_test && echo FW_IN_ROOTFS=present || echo FW_IN_ROOTFS=absent) && "
+                b"echo RPROC_PRE_STATE=$(cat /sys/class/remoteproc/remoteproc0/state) && "
+                b"echo R5_CLUSTER_MODE=$(od -b /proc/device-tree/remoteproc@ffe00000/xlnx,cluster-mode | head -n1) && "
+                b"echo R5_TCM_MODE=$(od -b /proc/device-tree/remoteproc@ffe00000/xlnx,tcm-mode | head -n1) && "
+                b"echo R5_TCM_NAMES=$(tr '\\0' ' ' < /proc/device-tree/remoteproc@ffe00000/r5f@0/reg-names) && "
+                b"r5-freertos-demo; DEMO_RC=$?; "
+                b"if [ \"$(cat /sys/class/remoteproc/remoteproc0/state)\" = \"attached\" ]; then "
+                b"r5-freertos-demo --reload >/dev/null 2>&1; echo RELOAD_RC=$?; "
+                b"fi; echo DEMO_EXIT=$DEMO_RC\n"
             )
             os.write(master_fd, cmd)
         elif state["demo_started"] and "DEMO_EXIT=0" in text:
@@ -115,15 +163,51 @@ def verify_dev(timeout_s=240):
             return True, False
         return False, False
 
-    demo_ok, log = _run_qemu_pty("zcu106-hsm-image-dev", on_chunk, timeout_s=timeout_s)
-    checks = {"demo_ok": demo_ok, **_boot_security_checks(log)}
-    print("\n=== ZCU106 Dev Checks:", checks, "===")
+    demo_ok, log, r5_log = _run_qemu_with_r5_uart1("zcu106-hsm-image-dev", on_chunk, timeout_s=timeout_s)
+    mode = _resolve_r5_mode(expect_r5_mode, log)
+
+    r5_tcm_lines = re.findall(r"R5_TCM_NAMES=([^\r\n]+)", log)
+    r5_lockstep_dt_ok = (
+        bool(re.search(r"R5_CLUSTER_MODE=.*000\s+000\s+000\s+001", log))
+        and bool(re.search(r"R5_TCM_MODE=.*000\s+000\s+000\s+001", log))
+        and any(
+            all(bank in line for bank in ("atcm0", "btcm0", "atcm1", "btcm1"))
+            for line in r5_tcm_lines
+        )
+    )
+    r5_uart1_ok = (
+        "FreeRTOS Version:" in r5_log
+        and "Starting application..." in r5_log
+    )
+    if mode == "early-boot":
+        r5_boot_mode_ok = (
+            "RPROC_PRE_STATE=detached" in log
+            and "FW_IN_ROOTFS=absent" in log
+            and "0x0a100000..0x0affffff" in log
+            and "R5_LOCKSTEP CPU was used" in log
+            and bool(re.search(r"RELOAD_RC=[1-9]", log))
+        )
+    else:
+        r5_boot_mode_ok = (
+            "RPROC_PRE_STATE=offline" in log
+            and "FW_IN_ROOTFS=present" in log
+            and "0x0a800000..0x0affffff" in log
+        )
+
+    checks = {
+        "demo_ok": demo_ok,
+        **_boot_security_checks(log),
+        "r5_lockstep_dt_ok": r5_lockstep_dt_ok,
+        "r5_uart1_ok": r5_uart1_ok,
+        "r5_boot_mode_ok": r5_boot_mode_ok,
+    }
+    print(f"\n=== ZCU106 Dev Checks ({mode}):", checks, "===")
     ok = all(checks.values())
     print("=== ZCU106 Dev QEMU Demo:", "PASSED ===" if ok else "FAILED ===")
     return ok
 
 
-def verify_prod(timeout_s=240):
+def verify_prod(timeout_s=240, expect_r5_mode="auto"):
     state = {"sent_user": False, "sent_empty_pw": False, "blocked": False}
 
     def on_chunk(master_fd, text):
@@ -154,9 +238,21 @@ def verify_prod(timeout_s=240):
                 return True, False
         return False, False
 
-    login_ok, log = _run_qemu_pty("zcu106-hsm-image", on_chunk, timeout_s=timeout_s)
+    login_ok, log, r5_log = _run_qemu_with_r5_uart1("zcu106-hsm-image", on_chunk, timeout_s=timeout_s)
+    mode = _resolve_r5_mode(expect_r5_mode, log)
+    if mode == "early-boot":
+        r5_uart1_ok = "FreeRTOS Version:" in r5_log and "Starting application..." in r5_log
+        r5_boot_mode_ok = (
+            "0x0a100000..0x0affffff" in log
+            and "R5_LOCKSTEP CPU was used" in log
+        )
+    else:
+        r5_uart1_ok = not r5_log.strip()
+        r5_boot_mode_ok = "0x0a800000..0x0affffff" in log
     checks = {
         **_boot_security_checks(log),
+        "r5_uart1_ok": r5_uart1_ok,
+        "r5_boot_mode_ok": r5_boot_mode_ok,
         "dm_init_seen": "device-mapper: ioctl: dm-0 (vroot) is ready" in log,
         "verity_root_seen": "EXT4-fs (dm-0)" in log and "root=/dev/dm-0" in log,
         "ro_seen": "EXT4-fs (dm-0)" in log and "mounted filesystem" in log,
@@ -172,7 +268,7 @@ def verify_prod(timeout_s=240):
         "no_init_fatal_sh": "init_fatal_sh" not in log,
         "passwordless_root_blocked": login_ok and state["blocked"],
     }
-    print("\n=== ZCU106 Prod dm-verity Checks:", checks, "===")
+    print(f"\n=== ZCU106 Prod dm-verity Checks ({mode}):", checks, "===")
     ok = all(checks.values())
     print("=== ZCU106 Prod QEMU Verification:", "PASSED ===" if ok else "FAILED ===")
     return ok
@@ -314,18 +410,28 @@ def main():
         action="store_true",
         help="Verify U-Boot rejects a tampered image.ub on a temporary copy",
     )
+    parser.add_argument(
+        "--expect-r5-mode",
+        default="auto",
+        choices=["auto", "early-boot", "remoteproc"],
+        help="Expected R5F boot mode for dev and prod verification (default: auto)",
+    )
     args = parser.parse_args()
 
+    env_early = os.environ.get("HSM_R5_EARLY_BOOT")
+    if args.expect_r5_mode == "auto" and env_early not in (None, "", "0", "1"):
+        parser.error(f"Invalid HSM_R5_EARLY_BOOT='{env_early}'; expected '0' or '1'")
+
     if args.all:
-        ok = verify_dev() and verify_prod()
+        ok = verify_dev(expect_r5_mode=args.expect_r5_mode) and verify_prod(expect_r5_mode=args.expect_r5_mode)
         if args.negative_tamper and ok:
             ok = verify_negative_tamper()
     elif args.negative_tamper:
         ok = verify_negative_tamper()
     elif args.image == "zcu106-hsm-image":
-        ok = verify_prod()
+        ok = verify_prod(expect_r5_mode=args.expect_r5_mode)
     else:
-        ok = verify_dev()
+        ok = verify_dev(expect_r5_mode=args.expect_r5_mode)
     sys.exit(0 if ok else 1)
 
 

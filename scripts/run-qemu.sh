@@ -18,7 +18,7 @@ IMAGE="${1:-zcu106-hsm-image-dev}"
 shift || true
 echo "Starting Zynq UltraScale+ MPSoC ZCU106 Multi-Arch QEMU (${IMAGE})..."
 echo "  - Cortex-A53 APU : Linux (serial console on stdio)"
-echo "  - Cortex-R5F0 RPU: FreeRTOS OpenAMP firmware (/lib/firmware/image_echo_test)"
+echo "  - Cortex-R5F Lockstep: FreeRTOS OpenAMP (HSM_R5_EARLY_BOOT=1: boot.bin early boot; =0: /lib/firmware/image_echo_test)"
 echo "  - MicroBlaze PMU : PMU Firmware"
 echo "  - SSH forwarded  : container:2222 (host:22222) -> guest:22 (user: root, no password)"
 echo "  - GDB / TCF ports: container:2345/1534 (host:22345/21534)"
