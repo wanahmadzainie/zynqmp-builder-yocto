@@ -5794,7 +5794,7 @@
                 R5_0_FREERTOS {
                         phandle = <0x148>;
                         compatible = "openamp,domain-v1";
-                        sram = <0x0 0xa000000 0x0 0x1000000 0x0 0xbeef 0x0 0x10000>;
+                        sram = <0x0 0xa000000 0x0 0x1000000 0x0 0xbeef 0x0 0x20000>;
                         reserved-memory = <0x143 0x144 0x145 0x146>;
                         cpus = <&cpus_r5_0 0x1 0xc0000000>;
                         os,type = "freertos";

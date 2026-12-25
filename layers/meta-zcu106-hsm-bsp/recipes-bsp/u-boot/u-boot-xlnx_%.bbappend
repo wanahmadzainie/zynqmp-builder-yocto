@@ -1,6 +1,22 @@
 FILESEXTRAPATHS:prepend:zynqmp-zcu106-hsm-multidomain := "${THISDIR}/files:"
 SRC_URI:append:zynqmp-zcu106-hsm-multidomain = " file://hsm-verified-boot.cfg"
 
+HSM_UBOOT_SIGN_VARDEPS ?= ""
+HSM_UBOOT_SIGN_VARDEPS:zynqmp-zcu106-hsm-multidomain = "UBOOT_SIGN_ENABLE UBOOT_SIGN_KEYDIR UBOOT_SIGN_KEYNAME"
+do_uboot_assemble_fitimage[vardeps] += "${HSM_UBOOT_SIGN_VARDEPS}"
+
+python () {
+    if d.getVar("MACHINE") == "zynqmp-zcu106-hsm-multidomain" and d.getVar("UBOOT_SIGN_ENABLE") == "1":
+        keydir = d.getVar("UBOOT_SIGN_KEYDIR")
+        keyname = d.getVar("UBOOT_SIGN_KEYNAME")
+        if keydir and keyname:
+            d.appendVarFlag(
+                "do_uboot_assemble_fitimage",
+                "file-checksums",
+                f" {keydir}/{keyname}.key:True {keydir}/{keyname}.crt:True",
+            )
+}
+
 do_uboot_assemble_fitimage:prepend:zynqmp-zcu106-hsm-multidomain() {
     if [ "${UBOOT_SIGN_ENABLE}" = "1" ]; then
         if [ ! -f "${UBOOT_SIGN_KEYDIR}/${UBOOT_SIGN_KEYNAME}.key" ] || \

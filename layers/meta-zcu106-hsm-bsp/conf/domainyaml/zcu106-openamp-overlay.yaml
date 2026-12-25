@@ -57,7 +57,7 @@ domains:
         start: 0xa000000
         size: 0x1000000
       - dev: psu_r5_0_atcm_global@ffe00000
-        size: 64K
+        size: 128K
     reserved-memory:
       - vdev0buffer@b008000
       - vdev0vring1@b004000
