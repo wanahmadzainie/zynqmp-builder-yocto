@@ -21,9 +21,19 @@ done
 zcu106_init_oe_env "${PROJECT_DIR}"
 
 echo "Checking shell/Python script syntax..."
-bash -n "${PROJECT_DIR}/scripts/"*.sh "${PROJECT_DIR}/scripts/lib/"*.sh
-sh -n "${PROJECT_DIR}/layers/meta-zcu106-hsm/recipes-core/r5-demo-scripts/files/r5-freertos-demo.sh"
-python3 -m py_compile "${PROJECT_DIR}/scripts/"*.py
+bash -n "${PROJECT_DIR}/entrypoint.sh" "${PROJECT_DIR}/scripts/"*.sh "${PROJECT_DIR}/scripts/lib/"*.sh
+sh -n "${PROJECT_DIR}/layers/meta-zcu106-hsm/recipes-core/r5-demo-scripts/files/r5-freertos-demo.sh" \
+      "${PROJECT_DIR}/layers/meta-zcu106-hsm/recipes-core/meta/files/r5-freertos.sh"
+if command -v shellcheck >/dev/null 2>&1; then
+    echo "Running shellcheck..."
+    shellcheck -x "${PROJECT_DIR}/entrypoint.sh" "${PROJECT_DIR}/scripts/"*.sh \
+        "${PROJECT_DIR}/layers/meta-zcu106-hsm/recipes-core/r5-demo-scripts/files/r5-freertos-demo.sh"
+    shellcheck -s bash "${PROJECT_DIR}/scripts/lib/oe-env.sh"
+    shellcheck -s sh "${PROJECT_DIR}/layers/meta-zcu106-hsm/recipes-core/meta/files/r5-freertos.sh"
+fi
+python3 -m py_compile \
+    "${PROJECT_DIR}/scripts/"*.py \
+    "${PROJECT_DIR}/layers/meta-zcu106-hsm/scripts/lib/wic/plugins/source/rawcopy_verity.py"
 
 if [ "${QUICK}" -eq 1 ]; then
     echo "Running quick BitBake parse check..."
@@ -87,7 +97,11 @@ fi
 
 DEPLOY_DIR="${BUILD_DIR}/tmp/deploy/images/zynqmp-zcu106-hsm-multidomain"
 BOOTBIN="${DEPLOY_DIR}/boot.bin"
-BOOTGEN="$(find "${BUILD_DIR}/tmp/work" -name bootgen \( -type f -o -type l \) 2>/dev/null | head -n 1 || true)"
+SYSROOT_COMP="${BUILD_DIR}/tmp/sysroots-components/x86_64"
+BOOTGEN="${SYSROOT_COMP}/bootgen-native/usr/bin/bootgen"
+if [ ! -x "${BOOTGEN}" ]; then
+    BOOTGEN="$(find "${BUILD_DIR}/tmp/work" -name bootgen \( -type f -o -type l \) 2>/dev/null | head -n 1 || true)"
+fi
 if [ -f "${BOOTBIN}" ] && [ -x "${BOOTGEN}" ]; then
     echo "Verifying signed BOOT.bin via bootgen..."
     "${BOOTGEN}" -arch zynqmp -verify "${BOOTBIN}"
@@ -98,12 +112,23 @@ else
     echo "SKIP: bootgen -verify (missing boot.bin or bootgen in ${BUILD_DIR})."
 fi
 
-FIT_CHECK="$(find "${BUILD_DIR}/tmp/work" -name fit_check_sign \( -type f -o -type l \) 2>/dev/null | head -n 1 || true)"
+FIT_CHECK="${SYSROOT_COMP}/u-boot-tools-xlnx-native/usr/bin/fit_check_sign"
+if [ ! -x "${FIT_CHECK}" ]; then
+    FIT_CHECK="$(find "${BUILD_DIR}/tmp/work" -name fit_check_sign \( -type f -o -type l \) 2>/dev/null | head -n 1 || true)"
+fi
 UBOOT_DTB="${DEPLOY_DIR}/u-boot.dtb"
 FIT_VERIFIED=0
 if [ -f "${UBOOT_DTB}" ] && [ -x "${FIT_CHECK}" ]; then
-    for fit in "${DEPLOY_DIR}"/zcu106-hsm-image*.image.ub; do
-        [ -f "${fit}" ] || continue
+    FIT_FILES=()
+    for fit in "${DEPLOY_DIR}"/zcu106-hsm-image*.rootfs.image.ub; do
+        [ -f "${fit}" ] && FIT_FILES+=("${fit}")
+    done
+    if [ "${#FIT_FILES[@]}" -eq 0 ]; then
+        for fit in "${DEPLOY_DIR}"/zcu106-hsm-image*.image.ub; do
+            [ -f "${fit}" ] && FIT_FILES+=("${fit}")
+        done
+    fi
+    for fit in "${FIT_FILES[@]}"; do
         echo "Verifying FIT signature on $(basename "${fit}")..."
         "${FIT_CHECK}" -f "${fit}" -k "${UBOOT_DTB}"
         FIT_VERIFIED=$((FIT_VERIFIED + 1))
@@ -115,6 +140,15 @@ if [ "${FIT_VERIFIED}" -eq 0 ]; then
         exit 1
     fi
     echo "SKIP: fit_check_sign (missing u-boot.dtb, fit_check_sign, or image.ub in ${BUILD_DIR})."
+fi
+
+PROD_MANIFEST="${DEPLOY_DIR}/zcu106-hsm-image-zynqmp-zcu106-hsm-multidomain.rootfs.manifest"
+if [ -f "${PROD_MANIFEST}" ]; then
+    if grep -Eq '^(openssl-ossl-module-legacy|busybox-udhcpc) ' "${PROD_MANIFEST}"; then
+        echo "Error: forbidden package found in production manifest (${PROD_MANIFEST})." >&2
+        exit 1
+    fi
+    echo "Verified production manifest excludes legacy OpenSSL and udhcpc."
 fi
 
 echo "ALL LAYER AND SYNTAX CHECKS PASSED."

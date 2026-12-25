@@ -46,6 +46,7 @@ def _run_qemu_pty(image, on_chunk, timeout_s=240, extra_args=None):
     buf = b""
     start_time = time.time()
     passed = False
+    completed = False
 
     try:
         while time.time() - start_time < timeout_s:
@@ -63,10 +64,17 @@ def _run_qemu_pty(image, on_chunk, timeout_s=240, extra_args=None):
                 text = buf.decode("utf-8", errors="replace")
                 done, ok = on_chunk(master_fd, text)
                 if done:
+                    completed = True
                     passed = ok
                     break
             elif proc.poll() is not None:
+                completed = True
                 break
+        if not completed and time.time() - start_time >= timeout_s:
+            print(
+                f"\nERROR: QEMU verification timed out after {timeout_s}s for {image}",
+                file=sys.stderr,
+            )
     finally:
         if proc.poll() is None:
             try:

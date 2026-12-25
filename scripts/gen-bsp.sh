@@ -13,7 +13,10 @@ CONF_DIR="${PROJECT_DIR}/layers/meta-zcu106-hsm-bsp/conf"
 STAGING="${BUILD_DIR}/.bsp-gen"
 rm -rf "${STAGING}"
 mkdir -p "${STAGING}/conf"
-trap "rm -rf \"${STAGING}\"" EXIT
+cleanup() {
+    rm -rf "${STAGING}"
+}
+trap cleanup EXIT
 
 HW_ARGS=()
 if [[ $# -gt 0 ]]; then
@@ -32,8 +35,14 @@ gen-machineconf \
     --output "${STAGING}/out"
 
 # Locate esw-conf-native sysroot populated by gen-machineconf for selective R5 domain_access
-ESW_NATIVE="$(ls -d "${BUILD_DIR}"/tmp/work/x86_64-linux/esw-conf-native/*/recipe-sysroot-native 2>/dev/null | head -n1 || true)"
-if [[ -z "${ESW_NATIVE}" || ! -x "${ESW_NATIVE}/usr/bin/lopper" ]]; then
+ESW_NATIVE=""
+for candidate in "${BUILD_DIR}"/tmp/work/x86_64-linux/esw-conf-native/*/recipe-sysroot-native; do
+    if [[ -x "${candidate}/usr/bin/lopper" ]]; then
+        ESW_NATIVE="${candidate}"
+        break
+    fi
+done
+if [[ -z "${ESW_NATIVE}" ]]; then
     echo "Error: esw-conf-native sysroot not found under ${BUILD_DIR}/tmp/work/x86_64-linux/esw-conf-native/" >&2
     exit 1
 fi
@@ -48,7 +57,7 @@ R5_MC="${MACHINE_NAME}-cortexr5-0-freertos"
 R5_OUT="${STAGING}/r5-isolated"
 mkdir -p "${R5_OUT}"
 
-cat > "${R5_OUT}/lop-strip-bootargs.dts" << "LOP_EOF"
+cat > "${R5_OUT}/lop-r5-hsm.dts" << "LOP_EOF"
 /dts-v1/;
 / {
     compatible = "system-device-tree-v1";
@@ -57,13 +66,36 @@ cat > "${R5_OUT}/lop-strip-bootargs.dts" << "LOP_EOF"
             compatible = "system-device-tree-v1,lop,modify";
             modify = "/chosen:bootargs:";
         };
+        lop_1 {
+            compatible = "system-device-tree-v1,lop,code-v1";
+            code = "
+                tcm_updates = {
+                    '/axi/psu_r5_0_atcm@0': (0x0, 0x20000),
+                    '/axi/psu_r5_0_btcm@20000': (0x20000, 0x20000),
+                }
+                phandles = {}
+                for path, (base, size) in tcm_updates.items():
+                    n = tree[path]
+                    n['reg'].value = [0, base, 0, size]
+                    n['xlnx,bank-size'].value = [size]
+                    if n.phandle:
+                        phandles[n.phandle] = size
+                cpus = tree['/cpus-r5@0']
+                amap = list(cpus['address-map'].value)
+                for i in range(0, len(amap) - 3, 4):
+                    if amap[i + 1] in phandles:
+                        amap[i + 3] = phandles[amap[i + 1]]
+                cpus['address-map'].value = amap
+                return True
+            ";
+        };
     };
 };
 LOP_EOF
 
 # Run domain_access strictly on R5_0_FREERTOS (never globally on APU_Linux which has no exhaustive access list)
 "${LOPPER}" -O "${R5_OUT}" -f --enhanced \
-    -i "${R5_OUT}/lop-strip-bootargs.dts" \
+    -i "${R5_OUT}/lop-r5-hsm.dts" \
     "${STAGING}/out/r5_0_freertos-chosen.dts" \
     "${R5_OUT}/r5-da.dts" \
     -- domain_access -t /domains/R5_0_FREERTOS

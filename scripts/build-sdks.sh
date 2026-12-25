@@ -5,6 +5,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck disable=SC1091
 source "${PROJECT_DIR}/scripts/lib/oe-env.sh"
 zcu106_init_oe_env "${PROJECT_DIR}"
+zcu106_ensure_hsm_keys "${PROJECT_DIR}"
 
 LINUX_IMAGE="${1:-zcu106-hsm-image}"
 EARLY_BOOT="${HSM_R5_EARLY_BOOT:-default(1)}"
