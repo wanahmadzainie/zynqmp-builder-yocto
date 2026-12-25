@@ -9,6 +9,12 @@ COMPATIBLE_MACHINE = "zynqmp-zcu106-hsm-multidomain"
 
 IMAGE_FEATURES += "read-only-rootfs"
 
+# Exclude deprecated OpenSSL legacy algorithms (MD4/RC4/DES) and DHCP client from hardened HSM rootfs
+BAD_RECOMMENDATIONS += " \
+    busybox-udhcpc \
+    openssl-ossl-module-legacy \
+"
+
 IMAGE_FEATURES:remove = " \
     debug-tweaks \
     allow-empty-password \

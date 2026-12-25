@@ -215,10 +215,17 @@ python do_assemble_hsm_fitimage() {
 
     imgdeploydir = d.getVar("IMGDEPLOYDIR")
     os.makedirs(imgdeploydir, exist_ok=True)
+    image_name_ub = d.getVar("IMAGE_NAME") + ".image.ub"
     shutil.copyfile(
         image_ub,
-        os.path.join(imgdeploydir, d.getVar("IMAGE_NAME") + ".image.ub"),
+        os.path.join(imgdeploydir, image_name_ub),
     )
+    image_link_name = d.getVar("IMAGE_LINK_NAME")
+    if image_link_name:
+        link_path = os.path.join(imgdeploydir, image_link_name + ".image.ub")
+        if os.path.lexists(link_path):
+            os.unlink(link_path)
+        os.symlink(image_name_ub, link_path)
 }
 
 do_assemble_hsm_fitimage[cleandirs] = "${HSM_FIT_STAGE_DIR}"

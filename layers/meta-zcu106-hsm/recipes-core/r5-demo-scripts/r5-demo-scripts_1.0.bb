@@ -6,6 +6,9 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 SRC_URI = "file://r5-freertos-demo.sh"
 S = "${WORKDIR}"
 
+do_configure[noexec] = "1"
+do_compile[noexec] = "1"
+
 do_install() {
     install -d ${D}${bindir}
     install -m 0755 ${WORKDIR}/r5-freertos-demo.sh ${D}${bindir}/r5-freertos-demo
