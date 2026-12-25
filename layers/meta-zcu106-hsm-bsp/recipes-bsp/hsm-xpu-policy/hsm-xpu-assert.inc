@@ -4,6 +4,10 @@ python do_hsm_assert_xpu_enclave() {
     import os
     import re
 
+    early_val = d.getVar("HSM_R5_EARLY_BOOT")
+    if early_val not in ("0", "1"):
+        bb.fatal(f"Invalid HSM_R5_EARLY_BOOT='{early_val}'; expected '0' or '1'")
+
     dtfile = bb.utils.which(
         d.getVar("BBPATH"),
         "conf/dts/zynqmp-zcu106-hsm-multidomain/cortexa53-linux.dts",
@@ -25,13 +29,18 @@ python do_hsm_assert_xpu_enclave() {
     if length < 0x200000 or (length & (length - 1)) != 0 or (origin & (length - 1)) != 0:
         bb.fatal(f"rproc0 0x{origin:x} (len 0x{length:x}) must be aligned power-of-two >= 2 MiB")
 
-    enclave_start = origin + (length // 2)
+    enclave_split_start = origin + (length // 2)
+    enclave_early_start = origin + 0x100000
     enclave_end = origin + length
-    if (enclave_start & 0xFFFFF) or (enclave_end & 0xFFFFF):
-        bb.fatal(f"R5 enclave 0x{enclave_start:x}..0x{enclave_end:x} must be 1 MiB XMPU-aligned")
+    if (enclave_split_start & 0xFFFFF) or (enclave_early_start & 0xFFFFF) or (enclave_end & 0xFFFFF):
+        bb.fatal(
+            f"R5 enclaves 0x{enclave_early_start:x}/0x{enclave_split_start:x}..0x{enclave_end:x} "
+            "must be 1 MiB XMPU-aligned"
+        )
 
     exp = {
-        "HSM_R5_ENCLAVE_BASE_4K": enclave_start >> 12,
+        "HSM_R5_ENCLAVE_BASE_4K_SPLIT_LOAD": enclave_split_start >> 12,
+        "HSM_R5_ENCLAVE_BASE_4K_EARLY_BOOT": enclave_early_start >> 12,
         "HSM_R5_ENCLAVE_END_SILICON": (enclave_end - 0x100000) >> 12,
         "HSM_R5_ENCLAVE_END_QEMU": enclave_end >> 12,
     }

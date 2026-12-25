@@ -40,7 +40,7 @@ index 2cefb780a..59463ac42 100644
  uint64_t custom_smc_handler(uint32_t smc_fid, uint64_t x1, uint64_t x2,
  			    uint64_t x3, uint64_t x4, void *cookie,
  			    void *handle, uint64_t flags)
-@@ -26,6 +41,25 @@ uint64_t custom_smc_handler(uint32_t smc_fid, uint64_t x1, uint64_t x2,
+@@ -26,6 +41,26 @@ uint64_t custom_smc_handler(uint32_t smc_fid, uint64_t x1, uint64_t x2,
  
  void custom_early_setup(void)
  {
@@ -50,12 +50,13 @@ index 2cefb780a..59463ac42 100644
 +		NOTICE("BL31: HSM XMPU/XPPU bus firewalls already locked by FSBL\n");
 +		break;
 +	case HSM_XPU_STATUS_QEMU_BYPASS_XPPU:
-+		NOTICE("BL31: HSM DDR/FPD/OCM XMPUs configured and locked (R5 enclave 0x0a800000..0x0affffff); "
++		NOTICE("BL31: HSM DDR/FPD/OCM XMPUs configured and locked (R5 enclave "
++		       HSM_R5_ENCLAVE_RANGE_STR "); "
 +		       "LPD_XPPU tables programmed (CTRL.ENABLE bypassed on QEMU)\n");
 +		break;
 +	case HSM_XPU_STATUS_SILICON_LOCKED:
 +		NOTICE("BL31: HSM XMPU/XPPU bus firewalls configured and locked "
-+		       "(R5 enclave 0x0a800000..0x0affffff, UART1/TTC3/IPI1 isolated)\n");
++		       "(R5 enclave " HSM_R5_ENCLAVE_RANGE_STR ", UART1/TTC3/IPI1 isolated)\n");
 +		break;
 +	case HSM_XPU_STATUS_VERIFY_FAILED:
 +	default:

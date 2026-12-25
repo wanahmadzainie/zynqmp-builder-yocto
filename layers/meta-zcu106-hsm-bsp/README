@@ -4,7 +4,7 @@ bootloader verified boot integration, and XMPU/XPPU bus firewall policy for
 the AMD Zynq UltraScale+ MPSoC ZCU106 PQC HSM platform:
 
   - Cortex-A53 APU: Linux host domain (uart0 isolated)
-  - Cortex-R5F0 RPU: FreeRTOS OpenAMP domain (uart1/ttc3/ipi1, 16 MiB MPU DDR)
+  - Cortex-R5F Lockstep RPU: FreeRTOS OpenAMP domain (256 KiB combined TCM, uart1/ttc3/ipi1, 16 MiB MPU DDR, HSM_R5_EARLY_BOOT toggle)
   - Cortex-A53 FSBL & TF-A BL31: RSA-4096 Bootgen + XMPU/XPPU enforcement
   - MicroBlaze PMU: PMU Firmware
 

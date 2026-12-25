@@ -1,17 +1,25 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * Shared ZynqMP XMPU / XPPU hardware bus firewall policy:
- *   1. DDR XMPU0..5: isolates 0x0a800000..0x0affffff (8 MiB PQC key/heap
- *      enclave inside rproc0@a000000) so only RPU0 has R/W access via DDR
- *      XMPU0 (R01 for silicon SMIDs 0x00..0x0f; R02 for QEMU rpu0_ma 0x2e;
- *      R00 fallback denies RPU1/ADMA on LPD), while DDR XMPU1..5 deny APU,
- *      FPD DMA, DP/GPU/SATA/USB, and PL HP masters.
+ *   1. DDR XMPU0..5: isolates the R5F HSM DDR enclave inside rproc0@a000000 so
+ *      only RPU0 has R/W access via DDR XMPU0 (R01 for silicon SMIDs 0x00..0x0f;
+ *      R02 for QEMU rpu0_ma 0x2e; R00 fallback denies RPU1/ADMA on LPD), while
+ *      DDR XMPU1..5 deny APU, FPD DMA, DP/GPU/SATA/USB, and PL HP masters:
+ *        - Option 2 (HSM_R5_EARLY_BOOT == 1): locks 0x0a100000..0x0affffff
+ *          (15 MiB: R5 code/data + .pqc_enclave), leaving 0x0a000000..0x0a0fffff
+ *          (1 MiB) for OpenAMP resource-table IPC attach.
+ *        - Option 1 (HSM_R5_EARLY_BOOT == 0): locks 0x0a800000..0x0affffff
+ *          (8 MiB: .pqc_enclave), leaving 0x0a000000..0x0a7fffff (8 MiB) for
+ *          dynamic Linux remoteproc0 ELF loading.
  *      Note: Rxx registers are programmed BEFORE CTRL so both silicon and
  *      QEMU (xmpu_setup_postw -> xmpu_flush) activate regions atomically.
  *   2. LPD XPPU: preserves POR hardware predefined M00..M07 slots, disables
  *      unused M08..M18, sets M19=ANY, isolates UART1/TTC3/IPI1 to RPU0+PMU,
  *      IPI0 to APU+PMU, and LPD_XPPU (152), LPD_XPPU_SINK (156), and
  *      OCM_XMPU_CFG (167) control apertures to PMU-only.
+ *      Note: RPU control aperture 154 (0xFF9A0000) is intentionally NOT locked
+ *      inside FSBL XFsbl_ProtectionConfig() because xfsbl_handoff.c writes
+ *      RPU_GLBL_CNTL / RPU_0_CFG after XFsbl_ProtectionConfig() to release R5.
  *      On silicon (CSU_VERSION.PLATFORM != 0x3) LPD_XPPU.CTRL.ENABLE is set;
  *      on QEMU (CSU_VERSION.PLATFORM == 0x3) the permission tables are still
  *      populated, while CTRL.ENABLE stays bypassed because upstream QEMU
@@ -31,12 +39,26 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "hsm_xpu_config.h"
+
+#ifndef HSM_R5_EARLY_BOOT
+#define HSM_R5_EARLY_BOOT 0
+#endif
+
 #define HSM_CSU_VERSION_REG        0xFFCA0044U
 #define HSM_CSU_PLATFORM_SHIFT     12U
 #define HSM_CSU_PLATFORM_MASK      0x0000000FU
 #define HSM_CSU_PLATFORM_QEMU      0x3U
 
-#define HSM_R5_ENCLAVE_BASE_4K     0x0000A800U /* 0x0a800000 >> 12 */
+#define HSM_R5_ENCLAVE_BASE_4K_SPLIT_LOAD 0x0000A800U /* 0x0a800000 >> 12 (8 MiB) */
+#define HSM_R5_ENCLAVE_BASE_4K_EARLY_BOOT 0x0000A100U /* 0x0a100000 >> 12 (15 MiB) */
+#if HSM_R5_EARLY_BOOT
+#define HSM_R5_ENCLAVE_BASE_4K     HSM_R5_ENCLAVE_BASE_4K_EARLY_BOOT
+#define HSM_R5_ENCLAVE_RANGE_STR   "0x0a100000..0x0affffff (early-boot 15 MiB)"
+#else
+#define HSM_R5_ENCLAVE_BASE_4K     HSM_R5_ENCLAVE_BASE_4K_SPLIT_LOAD
+#define HSM_R5_ENCLAVE_RANGE_STR   "0x0a800000..0x0affffff (8 MiB enclave)"
+#endif
 /*
  * DDR XMPU regions are 1 MiB aligned (AlignCfg=1). Silicon hardware checks an
  * inclusive upper block (0x0af00000 >> 12 covers 0x0a800000..0x0affffff), while
