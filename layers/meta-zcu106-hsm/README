@@ -1,8 +1,9 @@
 This layer provides the zcu106-hsm Yocto Project (Scarthgap / AMD EDF
 rel-v2026.1) hardened distribution configuration, kernel metadata fragments
 (hardening, headless peripheral pruning, built-in dm-verity), FIT/verity
-imaging class, production/development images, and A53/R5F0 SDK recipes for
-the AMD Zynq UltraScale+ MPSoC ZCU106 PQC HSM platform.
+imaging class, production/development images, R5F lockstep early-boot QEMU
+helper support, HSM_R5_EARLY_BOOT-aware R5F linker scripts, and A53/R5F0 SDK
+recipes for the AMD Zynq UltraScale+ MPSoC ZCU106 PQC HSM platform.
 
 Dependencies
 ============

@@ -17,6 +17,7 @@ MEMORY
 	psu_r5_0_atcm_MEM_0 : ORIGIN = 0x0, LENGTH = 0x20000
 	psu_r5_0_btcm_MEM_0 : ORIGIN = 0x20000, LENGTH = 0x20000
 	psu_r5_tcm_ram_0_MEM_0 : ORIGIN = 0x0, LENGTH = 0x40000
+	psu_r5_ipc_rsc_0 : ORIGIN = @R5_IPC_ORIGIN@, LENGTH = @R5_IPC_LENGTH@
 	psu_r5_ddr_0_memory_0 : ORIGIN = @R5_DDR_ORIGIN@, LENGTH = @R5_DDR_LENGTH@
 	psu_r5_pqc_enclave_0 : ORIGIN = @R5_ENCLAVE_ORIGIN@, LENGTH = @R5_ENCLAVE_LENGTH@
 }
@@ -37,22 +38,33 @@ SECTIONS
 .vectors : {
    KEEP (*(.vectors))
    *(.boot)
+   *(.tcm_text .tcm_text.*)
 } > psu_r5_0_atcm_MEM_0 :vectors
 
-/*
- * OpenAMP resource table sits at the base of the isolated R5F0 DDR enclave.
- */
-.resource_table_metadata ORIGIN(psu_r5_ddr_0_memory_0) : {
-	KEEP(*(.resource_table_metadata))
-} > psu_r5_ddr_0_memory_0 :rsc
+/* Optional on-chip ECC BTCM enclave (128 KiB lockstep BTCM, never touches DDR or PT_LOAD) */
+.tcm_enclave (NOLOAD) : {
+   . = ALIGN(16);
+   __tcm_enclave_start__ = ORIGIN(psu_r5_0_btcm_MEM_0);
+   *(.tcm_enclave .tcm_enclave.*)
+   __tcm_enclave_end__ = ORIGIN(psu_r5_0_btcm_MEM_0) + LENGTH(psu_r5_0_btcm_MEM_0);
+} > psu_r5_0_btcm_MEM_0 :NONE
 
-.resource_table ORIGIN(psu_r5_ddr_0_memory_0) + 0x100 : {
+/*
+ * OpenAMP resource table sits at the base of rproc0 (shared IPC window in
+ * early-boot mode so Linux remoteproc0 can attach while code/data/enclave
+ * at 0x0a100000..0x0affffff remain XMPU-locked).
+ */
+.resource_table_metadata ORIGIN(psu_r5_ipc_rsc_0) : {
+	KEEP(*(.resource_table_metadata))
+} > psu_r5_ipc_rsc_0 :rsc
+
+.resource_table ORIGIN(psu_r5_ipc_rsc_0) + 0x100 : {
 	. = ALIGN(4);
 	*(.resource_table)
-} > psu_r5_ddr_0_memory_0 :rsc
+} > psu_r5_ipc_rsc_0 :rsc
 
 /* Start code on its own 4 KiB page cleanly separated from :rsc */
-.text ORIGIN(psu_r5_ddr_0_memory_0) + 0x1000 : ALIGN(0x1000) {
+.text ORIGIN(psu_r5_ddr_0_memory_0) : ALIGN(0x1000) {
    *(.text)
    *(.text.*)
    *(.gnu.linkonce.t.*)
@@ -318,16 +330,26 @@ _SDA2_BASE_ = __sdata2_start + ((__sbss2_end - __sdata2_start) / 2 );
    __pqc_enclave_start__ = ORIGIN(psu_r5_pqc_enclave_0);
    *(.pqc_enclave .pqc_enclave.*)
    __pqc_enclave_end__ = ORIGIN(psu_r5_pqc_enclave_0) + LENGTH(psu_r5_pqc_enclave_0);
-} > psu_r5_pqc_enclave_0
+} > psu_r5_pqc_enclave_0 :NONE
 
 .ARM.attributes 0 : { *(.ARM.attributes) }
 
 end = .;
 
+__hsm_r5_early_boot__     = @HSM_R5_EARLY_BOOT@;
+__hsm_xmpu_locked_start__ = @HSM_XMPU_LOCKED_ORIGIN@;
+__hsm_xmpu_locked_end__   = @HSM_XMPU_LOCKED_END@;
+
+ASSERT((ADDR(.vectors) + SIZEOF(.vectors)) <= (ORIGIN(psu_r5_0_atcm_MEM_0) + LENGTH(psu_r5_0_atcm_MEM_0)),
+       "R5F0 .vectors/.tcm_text overflows 128 KiB combined ATCM")
+ASSERT((ADDR(.tcm_enclave) + SIZEOF(.tcm_enclave)) <= (ORIGIN(psu_r5_0_btcm_MEM_0) + LENGTH(psu_r5_0_btcm_MEM_0)),
+       "R5F0 .tcm_enclave overflows 128 KiB combined BTCM")
+ASSERT(ORIGIN(psu_r5_ddr_0_memory_0) == ORIGIN(psu_r5_ipc_rsc_0) + LENGTH(psu_r5_ipc_rsc_0),
+       "R5F0 code/data region must immediately follow OpenAMP IPC window")
 ASSERT(ORIGIN(psu_r5_pqc_enclave_0) == ORIGIN(psu_r5_ddr_0_memory_0) + LENGTH(psu_r5_ddr_0_memory_0),
-       "R5F0 .pqc_enclave must immediately follow loadable R5 DDR region")
+       "R5F0 .pqc_enclave must immediately follow R5 DDR code/data region")
 ASSERT(__undef_stack <= ORIGIN(psu_r5_ddr_0_memory_0) + LENGTH(psu_r5_ddr_0_memory_0),
-       "R5F0 firmware ELF/heap/stack overflows 8 MiB loadable DDR region into .pqc_enclave")
+       "R5F0 firmware ELF/heap/stack overflows DDR code/data region into .pqc_enclave")
 ASSERT((ADDR(.pqc_enclave) + SIZEOF(.pqc_enclave)) <= (ORIGIN(psu_r5_pqc_enclave_0) + LENGTH(psu_r5_pqc_enclave_0)),
        "R5F0 .pqc_enclave overflows XMPU-isolated 8 MiB enclave")
 }

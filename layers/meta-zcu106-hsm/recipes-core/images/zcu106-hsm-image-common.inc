@@ -7,7 +7,7 @@ IMAGE_INSTALL += " \
     libmetal \
     open-amp \
     rpmsg-utils \
-    openamp-fw-echo-testd-freertos \
+    ${@'' if d.getVar('HSM_R5_EARLY_BOOT') == '1' else (d.getVar('HSM_R5_BOOTBIN_PKG') or 'openamp-fw-echo-testd-freertos')} \
 "
 
 TOOLCHAIN_HOST_TASK:append = " nativesdk-ninja"

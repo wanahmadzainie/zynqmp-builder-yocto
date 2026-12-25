@@ -1,0 +1,131 @@
+From: Wan Ahmad Zainie <wanahmadzainie@gmail.com>
+Subject: [PATCH] zynqmp: support R5_LOCKSTEP boot.bin partitions in multi-arch QEMU
+
+Translate R5_LOCKSTEP local TCM addresses (< 0x40000) to global TCM
+(0xffe00000 + load_addr), set R5_0 execution entry via separate
+cpu-num=4 loader, and replicate ZynqMP FSBL XFsbl_Handoff() R5 lockstep
+release registers (RPU_GLBL_CNTL=0x00000250, RST_LPD_TOP=0x80008fc8,
+RPU_0_CFG/RPU_1_CFG=0x1, PMU_GLOBAL_GLOBAL_GEN_STORAGE4=0x00000022) so
+PMUFW keeps R5F0 active at PM_INIT_FINALIZE and Linux remoteproc0
+attaches in RPROC_DETACHED mode.
+
+Upstream-Status: Pending
+Signed-off-by: Wan Ahmad Zainie <wanahmadzainie@gmail.com>
+---
+--- a/qemu-system-amd-fpga-multiarch
++++ b/qemu-system-amd-fpga-multiarch
+@@ -1489,19 +1489,36 @@
+                             # PMU partition - add to pmu_args (PMU uses 32-bit addresses)
+                             pmu_args += f" -device loader,file={output_path},addr=0x{load_addr & 0xFFFFFFFF:08x},force-raw=on"
+                         elif dest_cpu in cpu_num_map:
+-                            # APU or RPU partition - add to apu_args
+-                            apu_args += f" -device loader,file={output_path},addr=0x{load_addr:016x},force-raw=on"
+-                            
+                             # Get the cpu-num for this destination CPU
+                             cpu_num = cpu_num_map[dest_cpu]
+-                            
+-                            # Only add cpu-num if this is the first partition for this CPU that has valid addresses
+-                            if (cpu_num not in enabled_cpu_nums):
+-                                apu_args += f",cpu-num={cpu_num}"
+-                                enabled_cpu_nums.add(cpu_num)
++
++                            if dest_cpu == ZynqmpPartitionHeader.DestinationCpu.R5_LOCKSTEP:
++                                # Enable lockstep + combined 256 KiB TCM before loading TCM banks
++                                if dest_cpu not in r5_cpus_used:
++                                    apu_args += " -device loader,addr=0xff9a0000,data=0x00000250,data-len=4"
++                                # Translate R5 local TCM addresses (0x0..0x3ffff) to global 0xffe00000
++                                qemu_load_addr = (0xffe00000 + load_addr) if load_addr < 0x40000 else load_addr
++                                apu_args += f" -device loader,file={output_path},addr=0x{qemu_load_addr:016x},force-raw=on"
++                                if (cpu_num not in enabled_cpu_nums):
++                                    # R5 with VINITHI=0 resets PC to 0x0 (ATCM); only emit loader for non-zero entry
++                                    if execution_addr != 0:
++                                        apu_args += f" -device loader,addr=0x{execution_addr:016x},cpu-num={cpu_num}"
++                                    enabled_cpu_nums.add(cpu_num)
++                            else:
++                                # APU or split RPU partition - add to apu_args
++                                apu_args += f" -device loader,file={output_path},addr=0x{load_addr:016x},force-raw=on"
++
++                                # Only add cpu-num if this is the first partition for this CPU that has valid addresses
++                                if (cpu_num not in enabled_cpu_nums):
++                                    apu_args += f",cpu-num={cpu_num}"
++                                    enabled_cpu_nums.add(cpu_num)
+ 
+                             # Track R5 CPU usage for later configuration
+-                            if dest_cpu in (ZynqmpPartitionHeader.DestinationCpu.R5_0, ZynqmpPartitionHeader.DestinationCpu.R5_1):
++                            if dest_cpu in (
++                                ZynqmpPartitionHeader.DestinationCpu.R5_0,
++                                ZynqmpPartitionHeader.DestinationCpu.R5_1,
++                                ZynqmpPartitionHeader.DestinationCpu.R5_LOCKSTEP,
++                            ):
+                                 r5_cpus_used.add(dest_cpu)
+ 
+                             if dest_cpu == ZynqmpPartitionHeader.DestinationCpu.A53_0 and trusted_firmware and img_idx > trusted_firmware:
+@@ -1554,30 +1571,46 @@
+                 
+                 # After all partitions are processed, check if R5 CPUs were used
+                 if r5_cpus_used:
++                    r5_lockstep_used = ZynqmpPartitionHeader.DestinationCpu.R5_LOCKSTEP in r5_cpus_used
+                     r5_0_used = ZynqmpPartitionHeader.DestinationCpu.R5_0 in r5_cpus_used
+                     r5_1_used = ZynqmpPartitionHeader.DestinationCpu.R5_1 in r5_cpus_used
+-                    
+-                    if r5_0_used and r5_1_used:
+-                        print("  R5 configuration: Both R5_0 and R5_1 CPUs were used")
+-                    elif r5_0_used:
+-                        print("  R5 configuration: R5_0 CPU was used")
+-                    elif r5_1_used:
+-                        print("  R5 configuration: R5_1 CPU was used")
+-                    
+-                    # ZynqMP-specific register configuration for R5
+-                    # See UG1085 for register information
+-                    # 0xFF5E023C - CRL_APB: RST_LPD_TOP: Contains various resets, including R5_0 and R5_1
+-                    # Compute data value based on which R5 CPUs are used (bit 0 = R5_0, bit 1 = R5_1)
+-                    rst_lpd_top = 0x80008fdc  # Base value with bits 0 and 1 cleared
+-                    if r5_0_used and r5_1_used:
+-                        pass                # Nothing to be done, we've already cleared the bits
+-                    elif r5_0_used:
+-                        rst_lpd_top |= 0x2  # Enable bit 1 to keep R5_1 in reset
+-                    if r5_1_used:
+-                        rst_lpd_top |= 0x1  # Enable bit 0 to keep R5_0 in reset
+-                    apu_args += f" -device loader,addr=0xff5e023c,data=0x{rst_lpd_top:08x},data-len=4"
+-                    # Not sure what this register is for
+-                    apu_args += " -device loader,addr=0xff9a0000,data=0x80000218,data-len=4"
++
++                    if r5_lockstep_used:
++                        if r5_0_used or r5_1_used:
++                            raise ValueError("boot.bin cannot mix R5_LOCKSTEP with split R5_0/R5_1 partitions")
++                        print("  R5 configuration: R5_LOCKSTEP CPU was used")
++                        # Match ZynqMP FSBL XFsbl_Handoff() R5 lockstep release sequence
++                        # (RPU_GLBL_CNTL=0x00000250 was already programmed before loading TCM):
++                        #   - CRL_APB.RST_LPD_TOP (0xFF5E023C): clear R50, R51, RPU_AMBA, and RPU_PGE resets
++                        #   - RPU_0_CFG / RPU_1_CFG: NCPUHALT=1, VINITHI=0 (boot from 0x0 ATCM)
++                        #   - PMU_GLOBAL_GLOBAL_GEN_STORAGE4 (0xFFD80040): RPU0_STATUS_MASK (bit 1) |
++                        #     APU0_USED_STATUS_MASK (bit 5) so PMUFW keeps R5F0 & APU0 active at PM_INIT_FINALIZE
++                        apu_args += " -device loader,addr=0xff5e023c,data=0x80008fc8,data-len=4"
++                        apu_args += " -device loader,addr=0xff9a0100,data=0x00000001,data-len=4"
++                        apu_args += " -device loader,addr=0xff9a0200,data=0x00000001,data-len=4"
++                        apu_args += " -device loader,addr=0xffd80040,data=0x00000022,data-len=4,attrs-secure=on"
++                    else:
++                        if r5_0_used and r5_1_used:
++                            print("  R5 configuration: Both R5_0 and R5_1 CPUs were used")
++                        elif r5_0_used:
++                            print("  R5 configuration: R5_0 CPU was used")
++                        elif r5_1_used:
++                            print("  R5 configuration: R5_1 CPU was used")
++
++                        # ZynqMP-specific register configuration for R5
++                        # See UG1085 for register information
++                        # 0xFF5E023C - CRL_APB: RST_LPD_TOP: Contains various resets, including R5_0 and R5_1
++                        # Compute data value based on which R5 CPUs are used (bit 0 = R5_0, bit 1 = R5_1)
++                        rst_lpd_top = 0x80008fdc  # Base value with bits 0 and 1 cleared
++                        if r5_0_used and r5_1_used:
++                            pass                # Nothing to be done, we've already cleared the bits
++                        elif r5_0_used:
++                            rst_lpd_top |= 0x2  # Enable bit 1 to keep R5_1 in reset
++                        if r5_1_used:
++                            rst_lpd_top |= 0x1  # Enable bit 0 to keep R5_0 in reset
++                        apu_args += f" -device loader,addr=0xff5e023c,data=0x{rst_lpd_top:08x},data-len=4"
++                        # Not sure what this register is for
++                        apu_args += " -device loader,addr=0xff9a0000,data=0x80000218,data-len=4"
+ 
+         except Exception as e:
+             print(f"Error: Could not extract boot files from boot.bin: {e}", file=sys.stderr)
